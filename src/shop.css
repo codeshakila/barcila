@@ -1,0 +1,368 @@
+.page,
+.shelf {
+  padding: clamp(28px, 4vw, 80px) var(--spacing-gutter);
+  border-top: 1px solid #dedad4;
+  min-height: 42vh;
+}
+.page h1 {
+  font-size: clamp(33px, 4vw, 68px);
+  overflow-wrap: anywhere;
+}
+.page .shelf {
+  padding-inline: 0;
+  margin-top: 64px;
+}
+footer {
+  border-top: 1px solid #dedad4;
+}
+footer section > a,
+.under {
+  display: inline-flex;
+  align-items: center;
+  min-height: 42px;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  margin-right: 14px;
+  font-size: 13px;
+}
+footer section > a {
+  display: flex;
+  text-decoration: none;
+}
+footer section > a:hover,
+.under:hover {
+  color: var(--color-accent);
+}
+.tools button,
+.card,
+.gallery {
+  position: relative;
+}
+.tools b {
+  position: absolute;
+  top: 2px;
+  right: 0;
+  font: 500 10px/17px var(--font-sans);
+  background: var(--color-ink);
+  color: white;
+  border-radius: 50%;
+  min-width: 17px;
+}
+.spread,
+.choices,
+.quantity,
+.toolbar,
+.bagline {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.spread {
+  justify-content: space-between;
+}
+.products {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 36px 1.4vw;
+  margin: 26px 0;
+}
+.products.dense {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+.card a,
+.card strong,
+.card span {
+  display: block;
+}
+.card strong {
+  font-weight: 500;
+  margin: 13px 0 4px;
+}
+.card a > div {
+  position: relative;
+  overflow: hidden;
+  background: #eeeae6;
+  aspect-ratio: 4/5;
+}
+.card img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.card img + img {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity 0.4s;
+}
+@media (hover: hover) {
+  .card a:hover img + img {
+    opacity: 1;
+  }
+}
+.card .icon {
+  position: absolute;
+  right: 0;
+  top: 0;
+}
+.card .icon:last-child {
+  top: auto;
+  bottom: 0;
+  background: #f1eee8;
+}
+.card small {
+  color: #655f57;
+  max-width: calc(100% - 35px);
+}
+.card s,
+.purchase s {
+  color: #645f59;
+}
+em,
+[role="alert"] {
+  color: #8f3324;
+  font-style: normal;
+}
+.chip,
+.choices button,
+.quantity button,
+.toolbar > * {
+  padding: 11px 15px;
+  border: 1px solid #c8c3bc;
+  min-height: 44px;
+}
+.chip {
+  display: inline-block;
+  margin: 5px 5px 5px 0;
+}
+.choices button[aria-pressed="true"],
+.toolbar button[aria-pressed="true"],
+.choices button:hover,
+.chip:hover {
+  border-color: currentColor;
+  box-shadow: inset 0 0 0 1px;
+}
+.choices button:has(img) {
+  padding: 3px;
+}
+button:disabled {
+  cursor: default;
+  text-decoration: line-through;
+}
+.quantity {
+  margin-block: 14px;
+}
+.toolbar {
+  border-block: 1px solid #ddd;
+  padding: 8px 0;
+  margin: 18px 0;
+  gap: 4px;
+}
+.toolbar > * {
+  border: 0;
+  padding: 9px 5px;
+}
+.toolbar span {
+  margin-inline-end: auto;
+}
+.crumb {
+  margin-bottom: 26px;
+  font-size: 13px;
+}
+.crumb a:hover {
+  text-decoration: underline;
+}
+.detail,
+.split {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  gap: 7vw;
+  align-items: start;
+}
+.purchase {
+  max-width: 540px;
+}
+.purchase h1 {
+  font-size: clamp(32px, 3vw, 54px);
+}
+.gallery,
+.gallery img {
+  width: 100%;
+  display: block;
+}
+.gallery svg {
+  position: absolute;
+  right: 18px;
+  bottom: 18px;
+}
+.quick .gallery img {
+  max-height: 30vh;
+  object-fit: contain;
+  background: #e2ddd9;
+}
+.quick .gallery {
+  margin-top: 20px;
+}
+.zoom {
+  width: 100vw;
+  overflow: auto;
+}
+.zoom img {
+  width: max(100%, 850px);
+  max-width: none;
+}
+.zoom button {
+  position: fixed;
+  right: 20px;
+  top: 20px;
+  padding: 15px;
+  background: white;
+}
+details {
+  border-bottom: 1px solid #dedad4;
+  padding-block: 16px;
+}
+summary {
+  cursor: pointer;
+  min-height: 30px;
+}
+details[open] summary {
+  margin-bottom: 12px;
+}
+.primary {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  background: var(--color-ink);
+  color: white;
+  width: 100%;
+  padding: 17px;
+  margin: 12px 0;
+  transition: background 0.2s;
+}
+.primary:hover {
+  background: #604131;
+}
+.fields label {
+  display: block;
+  margin: 16px 0;
+  text-transform: capitalize;
+}
+.fields input:not([type="checkbox"]),
+.fields textarea,
+.fields select {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  background: transparent;
+  border-bottom: 1px solid #999;
+  padding: 12px 0;
+  margin-block: 6px;
+  min-height: 48px;
+  font-size: 16px;
+}
+.fields textarea {
+  min-height: 120px;
+}
+.narrow {
+  max-width: 560px;
+  margin: auto;
+}
+.bagline {
+  border-bottom: 1px solid #ddd;
+  flex-wrap: nowrap;
+  padding: 16px 0;
+}
+.bagline > div {
+  flex: 1;
+}
+.bagline > a {
+  width: 28%;
+}
+.bag .spread {
+  padding: 7px 0;
+}
+.bagline .under {
+  font-size: 12px;
+}
+.loading {
+  min-height: 25vh;
+  padding: 32px;
+  background: #eeeae5;
+  animation: reveal 1s infinite alternate;
+}
+@media (width<900px) {
+  .products {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .products.dense {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+@media (width<720px) {
+  .detail,
+  .split {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+  }
+  .products {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 24px 12px;
+  }
+  .products.dense {
+    grid-template-columns: 1fr;
+  }
+  .card {
+    font-size: 12px;
+  }
+  .card .icon:last-child {
+    width: 34px;
+    height: 34px;
+  }
+  .card small {
+    font-size: 10px;
+  }
+  .toolbar {
+    font-size: 12px;
+  }
+  .toolbar select {
+    max-width: 100px;
+  }
+  .page h1 {
+    font-size: 32px;
+  }
+  .shelf h2 {
+    font-size: 24px;
+  }
+  .purchase {
+    max-width: none;
+  }
+  .buy {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+  }
+  .gallery img {
+    max-height: 55svh;
+    object-fit: contain;
+    background: #e2ddd9;
+  }
+  .bagline {
+    align-items: flex-start;
+  }
+  .bagline .under {
+    margin-right: 8px;
+  }
+  .panel {
+    padding-bottom: 42px;
+  }
+  .shelf .under {
+    margin: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .loading {
+    animation: none;
+  }
+}
