@@ -79,26 +79,97 @@ footer section > a:hover,
   font-weight: 500;
   margin: 13px 0 4px;
 }
-.card a > div {
+.product-photo {
+  --color-fade: 480ms;
+  display: block;
+  width: 100%;
   position: relative;
   overflow: hidden;
   background: #eeeae6;
   aspect-ratio: 4/5;
 }
-.card img {
+.product-photo-layer {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;
+  transition:
+    opacity var(--color-fade) ease-in-out,
+    transform var(--slow) var(--ease-editorial),
+    visibility 0s;
 }
-.card img + img {
-  position: absolute;
-  inset: 0;
+.product-photo-layer[aria-hidden="true"] {
+  visibility: hidden;
+  transition-delay: 0s, 0s, var(--color-fade);
+}
+/* Fade only the layers above the chosen photo so the base stays opaque. */
+.product-photo-layer[aria-hidden="false"] ~ .product-photo-layer {
   opacity: 0;
-  transition: opacity 0.4s;
+}
+.product-photo-status {
+  position: absolute;
+  inset-inline: 8px;
+  bottom: 8px;
+  width: fit-content;
+  max-width: calc(100% - 16px);
+  padding: 4px 8px;
+  background: var(--color-paper);
+  color: var(--color-ink);
+  font-size: 11px;
+}
+.photo-retry {
+  margin-bottom: 4px;
+}
+.photo-thumbnail-fallback {
+  display: grid;
+  place-items: center;
+  width: 58px;
+  aspect-ratio: 4/5;
+  background: #eeeae6;
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+.swatches {
+  display: flex;
+  align-items: center;
+  margin-inline-start: -6px;
+  min-height: 44px;
+  padding-inline-end: 36px;
+}
+.swatches button {
+  display: grid;
+  place-items: center;
+  flex: 0 1 32px;
+  min-width: 24px;
+  height: 40px;
+}
+.swatches span {
+  position: relative;
+  width: 16px;
+  height: 16px;
+  border: 1px solid #211e1a33;
+  border-radius: 50%;
+}
+.swatches span::after {
+  content: "";
+  position: absolute;
+  inset: -5px;
+  border: 1px solid var(--color-ink);
+  border-radius: inherit;
+  opacity: 0;
+  transform: scale(0.8);
+  transition:
+    opacity 240ms ease,
+    transform 300ms var(--ease-editorial);
+}
+.swatches button[data-visible="true"] span::after {
+  opacity: 1;
+  transform: scale(1);
 }
 @media (hover: hover) {
-  .card a:hover img + img {
-    opacity: 1;
+  .card a:hover .product-photo-layer {
+    transform: scale(1.035);
   }
 }
 .card .icon {
@@ -113,7 +184,6 @@ footer section > a:hover,
 }
 .card small {
   color: #655f57;
-  max-width: calc(100% - 35px);
 }
 .card s,
 .purchase s {
@@ -143,7 +213,7 @@ em,
   border-color: currentColor;
   box-shadow: inset 0 0 0 1px;
 }
-.choices button:has(img) {
+.choices button:has(img, .photo-thumbnail-fallback) {
   padding: 3px;
 }
 button:disabled {
@@ -186,22 +256,40 @@ button:disabled {
 .purchase h1 {
   font-size: clamp(32px, 3vw, 54px);
 }
-.gallery,
-.gallery img {
+.gallery {
   width: 100%;
   display: block;
+}
+.gallery-stage {
+  position: relative;
+}
+.gallery .product-photo-status {
+  top: 8px;
+  bottom: auto;
+}
+.gallery-stage > .photo-retry {
+  position: absolute;
+  inset-inline-start: 8px;
+  top: 38px;
+  padding-inline: 8px;
+  background: var(--color-paper);
+}
+.gallery:disabled {
+  text-decoration: none;
 }
 .gallery svg {
   position: absolute;
   right: 18px;
   bottom: 18px;
 }
-.quick .gallery img {
+.quick .gallery .product-photo {
   max-height: 30vh;
+}
+.quick .gallery .product-photo-layer {
   object-fit: contain;
   background: #e2ddd9;
 }
-.quick .gallery {
+.quick .gallery-stage {
   margin-top: 20px;
 }
 .zoom {
@@ -243,6 +331,16 @@ details[open] summary {
 }
 .primary:hover {
   background: #604131;
+}
+[aria-busy="true"] button:disabled,
+button[aria-busy="true"]:disabled {
+  text-decoration: none;
+  cursor: progress;
+}
+[aria-busy="true"] .primary:disabled,
+.primary[aria-busy="true"]:disabled {
+  opacity: 0.85;
+  background: var(--color-ink);
 }
 .fields label {
   display: block;
@@ -321,7 +419,20 @@ details[open] summary {
     height: 34px;
   }
   .card small {
-    font-size: 10px;
+    font-size: 11px;
+  }
+  .swatches {
+    margin-inline-start: -3px;
+  }
+  .swatches button {
+    flex-basis: 28px;
+  }
+  .swatches span {
+    width: 14px;
+    height: 14px;
+  }
+  .card .icon:last-child {
+    bottom: 5px;
   }
   .toolbar {
     font-size: 12px;
@@ -343,8 +454,10 @@ details[open] summary {
     top: 0;
     z-index: 1;
   }
-  .gallery img {
+  .gallery .product-photo {
     max-height: 55svh;
+  }
+  .gallery .product-photo-layer {
     object-fit: contain;
     background: #e2ddd9;
   }

@@ -55,6 +55,46 @@ test("mobile purchase, persistence, discount and payment retry", async ({
   await btn("Remove from wishlist Column Maxi Dress").click();
   await expect(main).toContainText("empty");
 });
+test("password visibility resets when switching forms or navigating back", async ({
+  page,
+}) => {
+  await page.goto("/account");
+  const main = page.getByRole("main");
+  const password = main.getByLabel("Password · 8 characters minimum");
+  const button = (name: string) =>
+    main.getByRole("button", { name, exact: true });
+
+  await main.getByLabel("Email").fill("demo@example.com");
+  await password.fill("DemoPassword");
+  await button("Show password").press("Enter");
+  await expect(password).toHaveAttribute("type", "text");
+  await button("Hide password").press("Enter");
+  await expect(password).toHaveAttribute("type", "password");
+  await expect(password).toHaveValue("DemoPassword");
+  await button("Show password").click();
+
+  await button("Create account").click();
+  await expect(password).toHaveAttribute("type", "password");
+  await expect(password).toBeEmpty();
+  await button("Show password").click();
+  await page.goBack();
+  await expect(main.getByRole("heading", { name: "Sign in" })).toBeVisible();
+  await expect(password).toHaveAttribute("type", "password");
+  await expect(password).toBeEmpty();
+  await button("Show password").click();
+
+  await button("Forgot password").click();
+  await expect(password).toHaveCount(0);
+  await expect(main.getByLabel("Email")).toHaveValue("demo@example.com");
+  await button("Open demo reset link").click();
+  await expect(
+    main.getByRole("heading", { name: "Reset password" }),
+  ).toBeVisible();
+  await expect(password).toHaveAttribute("type", "password");
+  await expect(password).toBeEmpty();
+  await expect(button("Show password")).toBeVisible();
+});
+
 test("register, verify, logout and return", async ({ page }) => {
   await page.goto("/account");
   const main = page.getByRole("main");
@@ -62,14 +102,19 @@ test("register, verify, logout and return", async ({ page }) => {
   await main.getByLabel("Full name").fill("Demo Person");
   await main.getByLabel("Email").fill("person@example.com");
   await main.getByLabel("Password", { exact: false }).fill("Demo12345");
+  await main.getByRole("button", { name: "Show password" }).click();
   await main.getByRole("button", { name: "Create account" }).click();
   await main.getByText("Verify email with demo link").click();
   await expect(main).toContainText("Verified");
-  await page.reload();
   await main.getByText("Sign out").click();
+  const password = main.getByLabel("Password · 8 characters minimum");
+  await expect(password).toHaveAttribute("type", "password");
+  await expect(password).toBeEmpty();
   await main.getByLabel("Email").fill("person@example.com");
   await main.getByLabel("Password", { exact: false }).fill("Demo12345");
   await main.getByRole("button", { name: "Sign in" }).click();
+  await expect(main).toContainText("My account");
+  await page.reload();
   await expect(main).toContainText("My account");
 });
 

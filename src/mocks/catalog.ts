@@ -47,6 +47,18 @@ const ids = rows.map((row) =>
     .toLowerCase()
     .replace(/[^a-z]+/g, "-"),
 );
+// Append campaign colors so previously saved SKU indices keep their meaning.
+const additionalColors: Record<string, { color: string; image: string }> = {
+  "rib-tank": { color: "White", image: "/images/tank-white.webp" },
+  "slim-buckle-belt": {
+    color: "Espresso",
+    image: "/images/belt-espresso.webp",
+  },
+  "crescent-shoulder-bag": {
+    color: "Oxblood",
+    image: "/images/bag-oxblood.webp",
+  },
+};
 export const catalog: Product[] = rows.map((row, i) => {
   const [name, category, cost, material, description] = row.split("|"),
     price = Number(cost) * 100;
@@ -58,6 +70,8 @@ export const catalog: Product[] = rows.map((row, i) => {
       : i % 2
         ? ["Burgundy", "Grey"]
         : ["Navy", "Beige"];
+  const extra = additionalColors[ids[i]];
+  if (extra) colors.push(extra.color);
   const sizes = ["Accessories", "Bags"].includes(category)
     ? ["One size"]
     : category === "Shoes"
@@ -88,7 +102,10 @@ export const catalog: Product[] = rows.map((row, i) => {
         sku: "BC-" + i + "-" + j + "-" + k,
         color,
         size,
-        image: "/images/p" + (2 * i + j) + ".webp",
+        image:
+          color === extra?.color
+            ? extra.image
+            : "/images/p" + (2 * i + j) + ".webp",
         price: i % 4 === 0 && !j ? Math.round(price * 0.8) : price,
         stock: i === 39 || (k === 4 && j === 1) ? 0 : 3 + ((i + k + j) % 6),
       })),

@@ -25,9 +25,33 @@ export const product = z.object({
   reviews: z.number(),
   related: z.array(z.string()),
   variants: z.array(variant).min(1),
+  preferredSku: z.string().optional(),
 });
 export type Product = z.infer<typeof product>;
 export type Variant = z.infer<typeof variant>;
+
+export function preferredVariant(p: Product) {
+  return p.variants.find((v) => v.sku === p.preferredSku) ?? p.variants[0];
+}
+
+// The demo catalog lists products in order of arrival, oldest first.
+export function newestFirst(
+  catalog: readonly Product[],
+  matches: readonly Product[] = catalog,
+) {
+  const byId = new Map(matches.map((p) => [p.id, p]));
+  return catalog
+    .slice()
+    .reverse()
+    .flatMap(({ id }) => {
+      const match = byId.get(id);
+      return match ? [match] : [];
+    });
+}
+
+export function productUrl(id: string, color: string) {
+  return "/products/" + id + "?" + new URLSearchParams({ color });
+}
 export const line = z.object({
   sku: z.string(),
   qty: z.number().int().positive(),
@@ -82,49 +106,4 @@ export function totals(products: Product[], lines: Line[], percent: number) {
     shipping,
     total: subtotal - discount + shipping,
   };
-}
-export function filterProducts(products: Product[], params: URLSearchParams) {
-  const get = (key: string) => params.get(key) || "";
-  const matches = products.filter(
-    (p) =>
-      (!get("department") ||
-        p.department === get("department") ||
-        (get("department") === "Accessories" &&
-          ["Bags", "Accessories"].includes(p.category))) &&
-      (!get("category") || p.category === get("category")) &&
-      [p.name, p.category, p.material, p.description]
-        .join(" ")
-        .toLowerCase()
-        .includes(get("q").trim().toLowerCase()) &&
-      p.variants.some(
-        (v) =>
-          (!get("size") || v.size === get("size")) &&
-          (!get("color") || v.color === get("color")) &&
-          (!get("stock") || v.stock > 0) &&
-          v.price >= Number(get("min")) * 100 &&
-          (!get("max") || v.price <= Number(get("max")) * 100),
-      ),
-  );
-  const price = (p: Product) =>
-    Math.min(
-      ...p.variants
-        .filter(
-          (v) =>
-            (!get("color") || v.color === get("color")) &&
-            v.price >= Number(get("min")) * 100,
-        )
-        .map((v) => v.price),
-    );
-  if (get("sort") === "low") matches.sort((a, b) => price(a) - price(b));
-  if (get("sort") === "high") matches.sort((a, b) => price(b) - price(a));
-  if (get("sort") === "popular") matches.sort((a, b) => b.sales - a.sales);
-  if (get("sort") === "new") matches.reverse();
-  return matches.map((p) => ({
-    ...p,
-    variants: [...p.variants].sort(
-      (a, b) =>
-        Number(b.price >= Number(get("min")) * 100) -
-        Number(a.price >= Number(get("min")) * 100),
-    ),
-  }));
 }

@@ -1,10 +1,12 @@
 import { useState } from "react";
 import { Link } from "react-router";
 import { useMutation } from "@tanstack/react-query";
-import { api, money, totals, useCatalog } from "./model";
+import { api, money, totals, useCatalog, productUrl } from "./model";
 import { coupon } from "./contracts";
 import { Feedback, Quantity } from "./Products";
+import { ProductThumbnail } from "./ProductPhotos";
 import { update, useShop } from "./store";
+import { orderLocked, useOrderSubmission } from "./orderSubmission";
 export function Bag({
   drawer = false,
   review = false,
@@ -14,14 +16,41 @@ export function Bag({
 }) {
   const { bag, saved, coupon: code } = useShop(),
     q = useCatalog();
+  const submission = useOrderSubmission();
+  const locked = orderLocked(submission);
+  const editable = !review && !locked;
   const [draft, set] = useState("");
   const apply = useMutation({
     mutationFn: (value: string) =>
       api("/coupons/validate", coupon, { code: value }),
     onSuccess: (r, value) => {
-      if (r.percent) update({ coupon: value });
+      if (
+        r.percent &&
+        useShop.getState().bag === bag &&
+        !orderLocked(useOrderSubmission.getState())
+      )
+        update({ coupon: value });
     },
   });
+  if (
+    !review &&
+    submission.phase === "confirmed" &&
+    (!bag.length || submission.cleanupPending)
+  )
+    return (
+      <p role="status">
+        Order {submission.receipt.id} confirmed.{" "}
+        <Link className="under" to="/checkout">
+          View confirmation
+        </Link>
+      </p>
+    );
+  if (!bag.length && locked)
+    return (
+      <Link className="under" to="/checkout">
+        Check order status
+      </Link>
+    );
   if (!bag.length)
     return (
       <p>
@@ -40,11 +69,23 @@ export function Bag({
   );
   return (
     <section className="bag">
+      {locked && !review && (
+        <p role="status">
+          {submission.phase === "pending"
+            ? "Placing your order. Your bag is temporarily read-only."
+            : "Check your order status in checkout before editing your bag."}
+        </p>
+      )}
       {items.map(({ p, v, sku, qty }) => (
         <div key={sku} className="bagline">
           {v && p && (
-            <Link to={"/products/" + p.id + "?color=" + v.color}>
-              <img width="108" src={v.image} alt={p.name} />
+            <Link to={productUrl(p.id, v.color)}>
+              <ProductThumbnail
+                width={108}
+                src={v.image}
+                color={v.color}
+                alt={p.name}
+              />
             </Link>
           )}
           <div>
@@ -52,7 +93,7 @@ export function Bag({
             <div>
               {v?.color} · {v?.size} · {money((v?.price || 0) * qty)}
             </div>
-            {review ? (
+            {!editable ? (
               "Qty " + qty
             ) : (
               <>
@@ -93,7 +134,7 @@ export function Bag({
           </div>
         </div>
       ))}
-      {!review && (
+      {editable && (
         <div className="fields">
           {code ? (
             <button
@@ -139,7 +180,7 @@ export function Bag({
           <strong>{money(n)}</strong>
         </div>
       ))}
-      {invalid ? (
+      {invalid && !locked ? (
         <p role="alert">Remove unavailable items or reduce quantities.</p>
       ) : (
         !review && (

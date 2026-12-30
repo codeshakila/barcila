@@ -1,6 +1,7 @@
 export const stories = [
   {
     title: "Women",
+    href: "/shop?department=Women",
     image: "women",
     alt: "Ivory rib-knit sweater in afternoon light",
     headline: "Soft Layers",
@@ -8,6 +9,7 @@ export const stories = [
   },
   {
     title: "Men",
+    href: "/shop?department=Men",
     image: "men",
     alt: "Charcoal collared jacket over a white crew neck",
     headline: "Modern Forms",
@@ -15,6 +17,7 @@ export const stories = [
   },
   {
     title: "Accessories",
+    href: "/shop?department=Accessories",
     image: "accessories",
     alt: "Oxblood shoulder bag with brass buckle",
     headline: "In Oxblood",
@@ -22,6 +25,7 @@ export const stories = [
   },
   {
     title: "The Autumn Edit",
+    href: "/shop?collection=autumn",
     image: "look",
     alt: "Chocolate blazer with a white tank and sand trousers",
     headline: "The Autumn Edit",

@@ -2,8 +2,10 @@ import { http, HttpResponse, delay } from "msw";
 import { z } from "zod";
 import { apiBase as base } from "@/app/config";
 import { catalog } from "./catalog";
-import { filterProducts, totals } from "@/features/shop/model";
+import { totals } from "@/features/shop/model";
+import { filterProducts } from "@/features/shop/search";
 import { guestHandlers } from "./guest";
+import { SessionStorageError, sessionStore } from "@/services/sessionStorage";
 import {
   address,
   profile,
@@ -14,26 +16,28 @@ import {
 const fail = (status = 422) => HttpResponse.json({ error: true }, { status });
 const json = (value: unknown) => HttpResponse.json(value as object);
 const success = () => json({ ok: true });
-const current = () => sessionStorage.getItem("bc-session");
+const current = () => sessionStore.get("bc-session");
 const key = (email: string) => "bc-person:" + email;
+const demo = "demo@example.com";
+const demoProfile: z.infer<typeof profile> = {
+  name: "Sam Lee",
+  email: demo,
+  addresses: [],
+  updates: false,
+  verified: true,
+};
 function person(email = current()) {
   if (!email) return null;
-  return profile
-    .nullable()
-    .parse(JSON.parse(sessionStorage.getItem(key(email)) || "null"));
+  const saved = sessionStore.get(key(email));
+  return saved
+    ? profile.parse(JSON.parse(saved))
+    : email === demo
+      ? { ...demoProfile, addresses: [] }
+      : null;
 }
 function store(data: z.infer<typeof profile>) {
-  sessionStorage.setItem(key(data.email), JSON.stringify(data));
+  sessionStore.set(key(data.email), JSON.stringify(data));
 }
-const demo = "demo@example.com";
-if (!person(demo))
-  store({
-    name: "Sam Lee",
-    email: demo,
-    addresses: [],
-    updates: false,
-    verified: true,
-  });
 import { remember, matches } from "./credentials";
 const credentials = z.object({
   email: z.email(),
@@ -41,10 +45,21 @@ const credentials = z.object({
   name: field.optional(),
 });
 const orderKey = () => "bc-orders:" + current();
-function orders() {
-  return order
-    .array()
-    .parse(JSON.parse(sessionStorage.getItem(orderKey()) || "[]"));
+// Keep the receipt and replay data in one sessionStorage write. Orders from
+// earlier versions of the demo have no submission metadata.
+const storedOrder = order.extend({
+  submission: z.object({ key: z.uuid(), fingerprint: z.string() }).optional(),
+});
+function orders(scope = orderKey()) {
+  return storedOrder.array().parse(JSON.parse(sessionStore.get(scope) || "[]"));
+}
+function submissionKey(request: Request) {
+  return z.uuid().safeParse(request.headers.get("Idempotency-Key"));
+}
+async function fingerprint(data: z.infer<typeof checkout>) {
+  const bytes = new TextEncoder().encode(JSON.stringify(data));
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  return btoa(String.fromCharCode(...new Uint8Array(digest)));
 }
 const discount = (code: string) => (code === "AUTUMN10" ? 10 : 0);
 export const handlers = [
@@ -113,7 +128,14 @@ export const handlers = [
   }),
   http.get(base + "/search", async ({ request }) => {
     await delay(180);
-    if (sessionStorage.getItem("bc-fail-search")) return fail(503);
+    // The test switch is optional. Search itself does not need storage.
+    let simulateFailure: string | null = null;
+    try {
+      simulateFailure = sessionStore.get("bc-fail-search");
+    } catch (error) {
+      if (!(error instanceof SessionStorageError)) throw error;
+    }
+    if (simulateFailure) return fail(503);
     const params = new URL(request.url).searchParams;
     const list = filterProducts(catalog, params),
       limit = Math.max(1, Math.min(40, Number(params.get("limit")) || 12)),
@@ -127,7 +149,14 @@ export const handlers = [
     const body = z.object({ code: z.string() }).safeParse(await request.json());
     return json({ percent: body.success ? discount(body.data.code) : 0 });
   }),
-  http.get(base + "/users/me", () => HttpResponse.json(person())),
+  http.get(base + "/users/me", () => {
+    try {
+      return HttpResponse.json(person());
+    } catch (error) {
+      if (error instanceof SessionStorageError) return fail(503);
+      throw error;
+    }
+  }),
   http.patch(base + "/users/me", async ({ request }) => {
     const user = person();
     if (!user) return fail(401);
@@ -144,7 +173,7 @@ export const handlers = [
     await delay(220);
     const action = params.action;
     if (action === "logout") {
-      sessionStorage.removeItem("bc-session");
+      sessionStore.remove("bc-session");
       return success();
     }
     if (action === "verify") {
@@ -156,7 +185,7 @@ export const handlers = [
     const body = await request.json();
     if (action === "forgot-password") {
       const email = z.object({ email: z.email() }).parse(body).email;
-      sessionStorage.setItem("bc-reset", email);
+      sessionStore.set("bc-reset", email);
       return success();
     }
     const result = credentials.safeParse(body);
@@ -167,25 +196,49 @@ export const handlers = [
       store({ email, name, addresses: [], verified: false, updates: false });
       await remember(email, password);
     } else if (action === "reset-password") {
-      if (sessionStorage.getItem("bc-reset") !== email || !person(email))
+      if (sessionStore.get("bc-reset") !== email || !person(email))
         return fail();
       await remember(email, password);
-      sessionStorage.removeItem("bc-reset");
+      sessionStore.remove("bc-reset");
     } else if (action !== "login" || !(await matches(email, password)))
       return fail(401);
-    sessionStorage.setItem("bc-session", email);
+    sessionStore.set("bc-session", email);
     return success();
   }),
-  http.get(base + "/orders", () => (current() ? json(orders()) : fail(401))),
+  http.get(base + "/orders", () =>
+    current() ? json(order.array().parse(orders())) : fail(401),
+  ),
+  http.get(base + "/orders/attempt", ({ request }) => {
+    const key = submissionKey(request);
+    if (!key.success) return fail(400);
+    const found = orders().find((o) => o.submission?.key === key.data);
+    return HttpResponse.json(found ? order.parse(found) : null, {
+      headers: { "Cache-Control": "no-store" },
+    });
+  }),
   http.get(base + "/orders/:id", ({ params }) => {
     if (!current()) return fail(401);
     const o = orders().find((o) => o.id === params.id);
-    return o ? json(o) : fail(404);
+    return o ? json(order.parse(o)) : fail(404);
   }),
   http.post(base + "/orders", async ({ request }) => {
-    await delay(350);
-    const parsed = checkout.safeParse(await request.json());
+    const scope = orderKey();
+    const key = submissionKey(request);
+    if (!key.success) return fail(400);
+    const parsed = checkout.safeParse(await request.json().catch(() => null));
     if (!parsed.success) return fail();
+    const submission = {
+      key: key.data,
+      fingerprint: await fingerprint(parsed.data),
+    };
+    await delay(350);
+    // No awaits between checking and committing, even for concurrent replays.
+    const history = orders(scope);
+    const prior = history.find((o) => o.submission?.key === key.data);
+    if (prior)
+      return prior.submission?.fingerprint === submission.fingerprint
+        ? json(order.parse(prior))
+        : fail(409);
     const { lines, coupon, payment } = parsed.data;
     if (payment === "Demo declined") return fail(402);
     const percent = discount(coupon),
@@ -197,14 +250,18 @@ export const handlers = [
     )
       return fail();
     const item = {
-      id: "BC" + Date.now(),
+      id:
+        "BC" +
+        crypto.randomUUID().replaceAll("-", "").slice(0, 12).toUpperCase(),
       date: new Date().toISOString(),
       status: "Preparing for dispatch",
       lines,
       total: summary.total,
     };
-    if (current())
-      sessionStorage.setItem(orderKey(), JSON.stringify([item, ...orders()]));
+    sessionStore.set(
+      scope,
+      JSON.stringify([{ ...item, submission }, ...history]),
+    );
     return json(item);
   }),
   http.post(base + "/contact", async ({ request }) =>

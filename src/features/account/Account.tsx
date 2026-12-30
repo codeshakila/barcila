@@ -1,9 +1,16 @@
 import { useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useSearchParams } from "react-router";
+import {
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+} from "@tanstack/react-query";
+import { Link, Navigate, useLocation, useSearchParams } from "react-router";
 import { api, money, useCatalog } from "../shop/model";
 import { profile, ok, order, address } from "../shop/contracts";
-import { Address, blank } from "../shop/Checkout";
+import { Address } from "../shop/Checkout";
+import { blank } from "../shop/checkoutDraft";
+import { changeOrderSession } from "../shop/orderSubmission";
 import { Feedback } from "../shop/Products";
 import { ApiError } from "@/services/http";
 import { z } from "zod";
@@ -13,28 +20,89 @@ const modes: Record<string, string> = {
   "forgot-password": "Forgot password",
   "reset-password": "Reset password",
 };
+
+function PasswordField() {
+  const [visible, setVisible] = useState(false);
+
+  return (
+    <>
+      <label>
+        Password · 8 characters minimum
+        <input
+          required
+          name="password"
+          type={visible ? "text" : "password"}
+          minLength={8}
+          autoComplete="off"
+        />
+      </label>
+      <button
+        className="under"
+        type="button"
+        onClick={() => setVisible((previous) => !previous)}
+      >
+        {visible ? "Hide" : "Show"} password
+      </button>
+    </>
+  );
+}
+
+// A transport failure can occur after the server has changed the session.
+async function reconcileSession(client: QueryClient) {
+  const user = await api("/users/me", profile.nullable()).catch(
+    () => undefined,
+  );
+  if (user === undefined) return;
+  changeOrderSession(client, user?.email ?? null);
+  client.setQueryData(["me"], user);
+  if (!user) client.removeQueries({ queryKey: ["orders"] });
+}
+
 export function Account() {
-  const [params, set] = useSearchParams(),
-    mode = params.get("mode") || "login";
-  const client = useQueryClient();
-  const [email, change] = useState(""),
-    [visible, toggle] = useState(false);
+  const { key, search } = useLocation();
+  const [email, change] = useState("");
   const q = useQuery({
     queryKey: ["me"],
     queryFn: () => api("/users/me", profile.nullable()),
     retry: false,
   });
-  const auth = useMutation({
-    mutationFn: (body: unknown) => api("/auth/" + mode, ok, body),
-    onSuccess: async () => {
-      if (mode === "forgot-password") return set({ mode: "reset-password" });
-      await client.invalidateQueries({ queryKey: ["me"] });
-      set({});
-    },
-  });
   if (q.isPending) return <Feedback />;
   if (q.isError) return <Feedback retry={() => q.refetch()} />;
+  if (q.data && new URLSearchParams(search).has("mode"))
+    return <Navigate to="/account" replace />;
   if (q.data) return <Dashboard user={q.data} />;
+  return <AccountForm key={key} email={email} change={change} />;
+}
+
+function AccountForm({
+  email,
+  change,
+}: {
+  email: string;
+  change: (email: string) => void;
+}) {
+  const [params, set] = useSearchParams();
+  const mode = params.get("mode") || "login";
+  const client = useQueryClient();
+  const recovery = useMutation({
+    mutationFn: (body: { email: string }) =>
+      api("/auth/forgot-password", ok, body),
+  });
+  const auth = useMutation({
+    mutationFn: ({
+      action,
+      body,
+    }: {
+      action: string;
+      body: Record<string, FormDataEntryValue>;
+    }) => api("/auth/" + action, ok, body),
+    onSuccess: async (_, { body }) => {
+      changeOrderSession(client, String(body.email));
+      await client.invalidateQueries({ queryKey: ["me"] });
+    },
+    onError: () => reconcileSession(client),
+  });
+  const submitting = mode === "forgot-password" ? recovery : auth;
   return (
     <div className="narrow fields">
       <h1>{modes[mode]}</h1>
@@ -43,10 +111,24 @@ export function Account() {
         with Barcila26.
       </p>
       <form
-        key={mode}
         onSubmit={(e) => {
           e.preventDefault();
-          auth.mutate(Object.fromEntries(new FormData(e.currentTarget)));
+          if (submitting.isPending) return;
+          if (mode === "forgot-password") {
+            // This callback belongs to the current form visit. Leaving the
+            // form removes its observer, including on browser Back/Forward.
+            recovery.mutate(
+              { email },
+              {
+                onSuccess: () => set({ mode: "reset-password" }),
+              },
+            );
+            return;
+          }
+          auth.mutate({
+            action: mode,
+            body: Object.fromEntries(new FormData(e.currentTarget)),
+          });
         }}
       >
         {mode === "register" && (
@@ -65,52 +147,26 @@ export function Account() {
             onChange={(e) => change(e.target.value)}
           />
         </label>
-        {mode !== "forgot-password" && (
-          <>
-            <label>
-              Password · 8 characters minimum
-              <input
-                required
-                name="password"
-                type={visible ? "text" : "password"}
-                minLength={8}
-                autoComplete="off"
-              />
-            </label>
-            <button
-              className="under"
-              type="button"
-              onClick={() => toggle(!visible)}
-            >
-              {visible ? "Hide" : "Show"} password
-            </button>
-          </>
-        )}
+        {mode !== "forgot-password" && <PasswordField />}
         {mode === "reset-password" && (
           <p>Demo reset link opened. Enter a new password for this session.</p>
         )}
-        {auth.isError && (
+        {submitting.isError && (
           <p role="alert">
-            {auth.error instanceof ApiError && auth.error.status === 409
+            {submitting.error instanceof ApiError &&
+            submitting.error.status === 409
               ? "Email already registered."
               : "Check your email and password or request a reset."}
           </p>
         )}
-        <button disabled={auth.isPending} className="primary">
+        <button disabled={submitting.isPending} className="primary">
           {mode === "forgot-password" ? "Open demo reset link" : modes[mode]}
         </button>
       </form>
       {Object.keys(modes)
         .filter((k) => k !== mode && k !== "reset-password")
         .map((k) => (
-          <button
-            key={k}
-            className="under"
-            onClick={() => {
-              auth.reset();
-              set({ mode: k });
-            }}
-          >
+          <button key={k} className="under" onClick={() => set({ mode: k })}>
             {modes[k]}
           </button>
         ))}
@@ -125,8 +181,10 @@ function Dashboard({ user }: { user: z.infer<typeof profile> }) {
     mutationFn: async ({ path, body }: { path: string; body?: unknown }) =>
       body ? api(path, profile, body, undefined, "PATCH") : api(path, ok, {}),
     onSuccess: async (_, vars) => {
-      if (vars.path.endsWith("logout"))
+      if (vars.path.endsWith("logout")) {
+        changeOrderSession(client, null);
         client.removeQueries({ queryKey: ["orders"] });
+      }
       await client.invalidateQueries({ queryKey: ["me"] });
       if (
         vars.body &&
@@ -136,6 +194,9 @@ function Dashboard({ user }: { user: z.infer<typeof profile> }) {
         edit(blank);
         select(-1);
       }
+    },
+    onError: (_, vars) => {
+      if (vars.path.endsWith("logout")) return reconcileSession(client);
     },
   });
   const patch = (body: unknown) => mutation.mutate({ path: "/users/me", body });

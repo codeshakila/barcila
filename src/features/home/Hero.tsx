@@ -3,7 +3,11 @@ import { ArrowLeft, ArrowRight } from "lucide-react";
 import { Button, IconButton } from "@/components/ui";
 import { brand } from "@/app/config";
 import { campaign, collections, type Story } from "./editorial";
-const slides = [campaign, collections[1], collections[2]];
+const slides = [
+  campaign,
+  { ...collections[1], href: "/shop?collection=modern-forms" },
+  { ...collections[2], href: "/shop?collection=in-oxblood" },
+];
 export function Hero({ open }: { open: (story: Story) => void }) {
   const [index, setIndex] = useState(0);
   const slide = slides[index];

@@ -4,16 +4,11 @@ import { Button } from "@/components/ui";
 import { campaign, collections, type Story } from "./editorial";
 import { Hero } from "./Hero";
 import { Shelf, Recent } from "../shop/Products";
+import { autumnLook } from "../shop/collections";
 export function Home() {
   const navigate = useNavigate();
   function open(item: Story | "Explore") {
-    navigate(
-      typeof item === "string"
-        ? "/shop"
-        : item.image === "look"
-          ? "/shop?sort=new"
-          : "/shop?department=" + item.title,
-    );
+    navigate(typeof item === "string" ? "/shop" : item.href);
   }
   return (
     <>
@@ -62,8 +57,8 @@ export function Home() {
           <span className="label">The Journal &nbsp; / &nbsp; Look 01</span>
           <h2>The Art of Layering</h2>
           <p>
-            Three pieces, one silhouette. A closer look at the proportions
-            behind our autumn campaign.
+            An espresso blazer over a white ribbed tank, with camel trousers and
+            a slim leather belt.
           </p>
           <Button
             onClick={() =>
@@ -76,15 +71,7 @@ export function Home() {
       </section>
 
       <div id="shop-look">
-        <Shelf
-          title="Shop the look"
-          ids={[
-            "single-button-blazer",
-            "rib-tank",
-            "wide-leg-trousers",
-            "slim-buckle-belt",
-          ]}
-        />
+        <Shelf title="Shop the look" pieces={autumnLook} />
       </div>
       <Shelf title="Best sellers" sort="popular" />
       <Recent />

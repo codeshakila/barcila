@@ -7,13 +7,19 @@ import { ApiError } from "@/services/http";
 import { Drawer, IconButton } from "@/components/ui";
 import {
   api,
+  productUrl,
+  preferredVariant,
   product,
   money,
+  newestFirst,
   useCatalog,
   type Product,
   type Variant,
 } from "./model";
-import { useShop, add, save, update } from "./store";
+import { useShop, add, quantityInBag, save, update } from "./store";
+import { selectPieces, type Piece } from "./collections";
+import { orderLocked, useOrderSubmission } from "./orderSubmission";
+import { ProductPhotos, ProductThumbnail } from "./ProductPhotos";
 export function Feedback({ retry }: { retry?: () => void }) {
   return retry ? (
     <div role="alert">
@@ -83,70 +89,117 @@ export function Quantity({
     </div>
   );
 }
-function Card({
-  p,
-  color,
-  quick,
-}: {
-  p: Product;
-  color?: string;
-  quick: () => void;
-}) {
-  const v = p.variants.find((v) => v.color === color) || p.variants[0],
-    alt = p.variants.find((x) => x.color !== v.color);
+const swatches: Record<string, string> = {
+  Espresso: "#482e24",
+  Ivory: "#eee6d6",
+  Black: "#242220",
+  Camel: "#b78d61",
+  Burgundy: "#702838",
+  Grey: "#828080",
+  Navy: "#26334b",
+  Beige: "#d2bfa4",
+  White: "#fff",
+  Oxblood: "#511f1c",
+};
+
+function Card({ p, quick }: { p: Product; quick: (color: string) => void }) {
+  const [picked, pick] = useState<string>();
+  const [preview, show] = useState<string>();
+  const preferred = preferredVariant(p);
+  const selectedColor = picked ?? preferred.color;
+  const shown = preview ?? selectedColor;
+  const byColor = new Map([[preferred.color, preferred]]);
+  for (const v of p.variants) {
+    if (!byColor.has(v.color)) byColor.set(v.color, v);
+  }
+  const photos = [...byColor.values()];
+  const variant = byColor.get(shown) ?? preferred;
+  const available = p.variants.some(
+    (v) => v.color === variant.color && v.stock > 0,
+  );
   return (
-    <article className="card">
-      <Link to={"/products/" + p.id + "?color=" + v.color}>
-        <div>
-          <img
-            src={v.image}
-            width="480"
-            height="600"
-            alt={v.color + " " + p.name}
-            loading="lazy"
-          />
-          {alt && <img src={alt.image} loading="lazy" alt="" />}
-        </div>
-        <strong>{p.name}</strong>
-        <Price p={p} v={v} />
-        <small>
-          {p.variants.some((x) => x.stock)
-            ? v.color +
-              " / " +
-              unique(p.variants.map((x) => x.color)).length +
-              " colors"
-            : "Sold out"}
-        </small>
-      </Link>
+    <article
+      className="card"
+      onPointerLeave={() => show(undefined)}
+      onBlur={(event) => {
+        // Moving focus to the link or Quick view must keep the visible color.
+        if (!event.currentTarget.contains(event.relatedTarget)) show(undefined);
+      }}
+    >
+      <ProductPhotos name={p.name} photos={photos} requested={variant} lazy>
+        {(frame, retry) => (
+          <>
+            <Link to={productUrl(p.id, variant.color)}>
+              {frame}
+              <strong>{p.name}</strong>
+              <Price p={p} v={variant} />
+              <small>
+                {variant.color}
+                {available ? "" : " · Sold out"}
+              </small>
+            </Link>
+            {retry}
+          </>
+        )}
+      </ProductPhotos>
       <Favorite p={p} />
-      <IconButton label={"Quick view " + p.name} onClick={quick}>
+      <div className="swatches" role="group" aria-label={p.name + " colors"}>
+        {photos.map(({ color }) => (
+          <button
+            key={color}
+            type="button"
+            aria-label={p.name + " in " + color}
+            aria-pressed={selectedColor === color}
+            data-visible={variant.color === color}
+            title={color}
+            onPointerEnter={(event) => {
+              if (event.pointerType === "mouse") show(color);
+            }}
+            onFocus={() => show(color)}
+            onClick={() => {
+              pick(color);
+              show(undefined);
+            }}
+          >
+            <span style={{ backgroundColor: swatches[color] }} />
+          </button>
+        ))}
+      </div>
+      <IconButton
+        label={"Quick view " + p.name}
+        onClick={() => quick(variant.color)}
+      >
         <Plus />
       </IconButton>
     </article>
   );
 }
+
 export function Grid({
   items,
-  color,
   dense = false,
 }: {
   items: Product[];
-  color?: string;
   dense?: boolean;
 }) {
-  const [quick, set] = useState<Product>();
+  const [quick, set] = useState<{ product: Product; color: string }>();
   return (
     <>
       <div className={"products " + (dense ? "dense" : "")}>
         {items.map((p) => (
-          <Card p={p} key={p.id} color={color} quick={() => set(p)} />
+          <Card
+            p={p}
+            key={p.id + ":" + preferredVariant(p).color}
+            quick={(color) => set({ product: p, color })}
+          />
         ))}
       </div>
       {quick && (
-        <Drawer title={quick.name} close={() => set(undefined)}>
+        <Drawer title={quick.product.name} close={() => set(undefined)}>
           <Purchase
-            p={quick}
-            initial={color}
+            p={quick.product}
+            color={quick.color}
+            onColorChange={(color) => set({ ...quick, color })}
             compact
             done={() => set(undefined)}
           />
@@ -159,36 +212,38 @@ export function Shelf({
   title,
   ids,
   sort,
+  pieces,
 }: {
   title: string;
   ids?: string[];
   sort?: string;
+  pieces?: Piece[];
 }) {
   const q = useCatalog();
   if (ids && !ids.length) return null;
   if (!q.data)
     return <Feedback retry={q.isError ? () => q.refetch() : undefined} />;
   const list = q.data;
-  const items = ids
-    ? list
-        .filter((p) => ids.includes(p.id))
-        .sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id))
-    : sort === "new"
+  const items = pieces
+    ? selectPieces(list, pieces)
+    : ids
       ? list
-          .slice()
-          .reverse()
-          .filter((p) => p.variants.some((v) => v.stock))
-          .slice(0, 4)
-      : list
-          .slice()
-          .sort((a, b) => b.sales - a.sales)
-          .slice(0, 4);
+          .filter((p) => ids.includes(p.id))
+          .sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id))
+      : sort === "new"
+        ? newestFirst(list)
+            .filter((p) => p.variants.some((v) => v.stock))
+            .slice(0, 4)
+        : list
+            .slice()
+            .sort((a, b) => b.sales - a.sales)
+            .slice(0, 4);
   return items.length ? (
     <section className="shelf">
       <div className="spread">
         <h2>{title}</h2>
         {sort && (
-          <Link className="under" to={"/shop?sort=" + sort}>
+          <Link className="under" to={"/shop?sort=" + sort + "&stock=yes"}>
             View all
           </Link>
         )}
@@ -203,67 +258,90 @@ export function Recent() {
 }
 function Purchase({
   p,
-  initial,
+  color,
+  onColorChange,
   compact,
   done,
 }: {
   p: Product;
-  initial?: string;
+  color: string;
+  onColorChange: (color: string) => void;
   compact?: boolean;
   done?: () => void;
 }) {
   const moving = useLocation().pathname === "/wishlist";
-  const colors = unique(p.variants.map((v) => v.color));
-  const [color, setColor] = useState(
-    initial && colors.includes(initial) ? initial : colors[0],
-  );
+  const locked = useOrderSubmission(orderLocked);
+  const preferred = preferredVariant(p);
+  const colors = unique([preferred.color, ...p.variants.map((v) => v.color)]);
   const choices = p.variants.filter((v) => v.color === color);
-  const [size, pick] = useState(""),
-    [qty, setQty] = useState(1),
-    [error, setError] = useState(""),
-    [zoom, setZoom] = useState(false);
-  const selected =
-      choices.length === 1 ? choices[0] : choices.find((v) => v.size === size),
-    v = selected || choices[0];
+  const initialSelection = { color, size: "", qty: 1, error: "" };
+  const [selection, setSelection] = useState(initialSelection);
+  const [zoom, setZoom] = useState(false);
   const start = useRef(0);
-  function change(c: string) {
-    setColor(c);
-    pick("");
-    setQty(1);
-    setError("");
+
+  // The URL and search results can change the color without a swatch click.
+  if (selection.color !== color) {
+    setSelection(initialSelection);
   }
-  const image = (
-    <img src={v.image} alt={p.name + " in " + color} width="480" height="600" />
+
+  const selected = choices.find(
+    (v) => v.stock > 0 && (choices.length === 1 || v.size === selection.size),
   );
+  const v = selected ?? (color === preferred.color ? preferred : choices[0]);
+  const inBag = useShop((state) =>
+    selected ? quantityInBag(state.bag, selected.sku) : 0,
+  );
+  const remaining = selected ? Math.max(0, selected.stock - inBag) : 0;
+  const maxQuantity = selected ? remaining : 1;
+  const qty = Math.min(selection.qty, maxQuantity);
+  const available = choices.some((v) => v.stock > 0);
   return (
     <div className={compact ? "quick" : "detail"}>
       <div>
-        <button
-          className="gallery"
-          aria-label="Zoom image"
-          onClick={() => setZoom(true)}
-          onTouchStart={(e) => (start.current = e.touches[0].clientX)}
-          onTouchEnd={(e) => {
-            if (Math.abs(e.changedTouches[0].clientX - start.current) > 45)
-              change(colors.find((c) => c !== color) || color);
-          }}
-        >
-          {image}
-          <Expand />
-        </button>
-        {zoom && (
-          <dialog
-            className="zoom"
-            ref={(el) => {
-              if (el && !el.open) el.showModal();
-            }}
-            aria-label="Image viewer"
-            onCancel={() => setZoom(false)}
-          >
-            <button onClick={() => setZoom(false)}>Close ×</button>
-            {image}
-          </dialog>
-        )}
+        <ProductPhotos name={p.name} photos={p.variants} requested={v}>
+          {(frame, retry, shown) => (
+            <div className="gallery-stage">
+              <button
+                className="gallery"
+                aria-label="Zoom image"
+                disabled={!shown}
+                onClick={() => setZoom(true)}
+                onTouchStart={(e) => (start.current = e.touches[0].clientX)}
+                onTouchEnd={(e) => {
+                  const dx = e.changedTouches[0].clientX - start.current;
+                  if (Math.abs(dx) > 45) {
+                    const next = colors.indexOf(color) + (dx < 0 ? 1 : -1);
+                    const nextColor =
+                      colors[(next + colors.length) % colors.length];
+                    if (nextColor !== color) onColorChange(nextColor);
+                  }
+                }}
+              >
+                {frame}
+                {shown && <Expand />}
+              </button>
+              {retry}
+              {zoom && shown && (
+                <dialog
+                  className="zoom"
+                  ref={(el) => {
+                    if (el && !el.open) el.showModal();
+                  }}
+                  aria-label="Image viewer"
+                  onCancel={() => setZoom(false)}
+                >
+                  <button onClick={() => setZoom(false)}>Close ×</button>
+                  <img
+                    src={shown.src}
+                    alt={shown.alt}
+                    width={480}
+                    height={600}
+                  />
+                </dialog>
+              )}
+            </div>
+          )}
+        </ProductPhotos>
       </div>
       <div className="purchase">
         {!compact && <h1>{p.name}</h1>}
@@ -274,20 +352,29 @@ function Purchase({
         <p>{p.description}</p>
         <h3>Color · {color}</h3>
         <div className="choices">
-          {colors.map((c) => (
-            <button
-              key={c}
-              aria-label={c}
-              aria-pressed={c === color}
-              onClick={() => change(c)}
-            >
-              <img
-                width="58"
-                src={p.variants.find((v) => v.color === c)?.image}
-                alt={c}
-              />
-            </button>
-          ))}
+          {colors.map((c) => {
+            const thumbnail =
+              c === preferred.color
+                ? preferred
+                : (p.variants.find((variant) => variant.color === c) ??
+                  preferred);
+            return (
+              <button
+                key={c}
+                aria-label={c}
+                aria-pressed={c === color}
+                onClick={() => {
+                  if (c !== color) onColorChange(c);
+                }}
+              >
+                <ProductThumbnail
+                  key={thumbnail.image}
+                  src={thumbnail.image}
+                  color={c}
+                />
+              </button>
+            );
+          })}
         </div>
         <h3>Size</h3>
         <div className="choices">
@@ -296,11 +383,9 @@ function Purchase({
               key={x.sku}
               disabled={!x.stock}
               aria-pressed={selected === x}
-              onClick={() => {
-                pick(x.size);
-                setQty(1);
-                setError("");
-              }}
+              onClick={() =>
+                setSelection({ ...initialSelection, size: x.size })
+              }
             >
               {x.size}
             </button>
@@ -315,33 +400,54 @@ function Purchase({
           </details>
         )}
         <div className="spread">
-          <Quantity value={qty} max={selected?.stock || 1} onChange={setQty} />
-          {selected
-            ? selected.stock + " available"
-            : choices.some((x) => x.stock)
-              ? "Choose a size"
-              : "Sold out"}
+          <Quantity
+            value={qty}
+            max={maxQuantity}
+            onChange={(qty) => setSelection({ ...selection, qty, error: "" })}
+          />
+          <span role="status">
+            {selected
+              ? remaining > 0
+                ? remaining + " available to add"
+                : "All available units are already in your bag."
+              : available
+                ? "Choose a size"
+                : "Sold out"}
+          </span>
         </div>
-        {error && <p role="alert">{error}</p>}
+        {selection.error && <p role="alert">{selection.error}</p>}
         <button
           className="primary buy"
-          disabled={!choices.some((x) => x.stock)}
+          aria-busy={locked}
+          disabled={locked || remaining === 0}
           onClick={() => {
-            if (!selected) return setError("Choose a size first.");
+            if (
+              !selected ||
+              qty === 0 ||
+              orderLocked(useOrderSubmission.getState())
+            )
+              return;
             if (!add(selected, qty))
-              return setError(
-                "This quantity exceeds stock including your bag.",
-              );
+              return setSelection({
+                ...selection,
+                error: "This quantity exceeds stock including your bag.",
+              });
+            setSelection({ ...selection, qty: 1, error: "" });
             if (moving)
               update((s) => ({ saved: s.saved.filter((x) => x !== p.id) }));
             done?.();
             window.dispatchEvent(new Event("open-bag"));
           }}
         >
-          {moving ? "Move to bag" : "Add to bag"}
+          {locked ? "Order in progress" : moving ? "Move to bag" : "Add to bag"}
         </button>
+        {locked && (
+          <Link className="under" to="/checkout">
+            View order status
+          </Link>
+        )}
         {compact ? (
-          <Link className="under" to={"/products/" + p.id + "?color=" + color}>
+          <Link className="under" to={productUrl(p.id, color)}>
             Full details
           </Link>
         ) : (
@@ -395,7 +501,7 @@ function Reviews({ p }: { p: Product }) {
 }
 export function Details() {
   const { id } = useParams(),
-    [params] = useSearchParams();
+    [params, setParams] = useSearchParams();
   const q = useQuery({
     queryKey: ["product", id],
     queryFn: ({ signal }) => api("/products/" + id, product, undefined, signal),
@@ -419,6 +525,9 @@ export function Details() {
     );
   if (!p) return <Feedback retry={q.isError ? () => q.refetch() : undefined} />;
   const url = location.origin + "/products/" + p.id;
+  const requested = params.get("color");
+  const color =
+    p.variants.find((v) => v.color === requested)?.color ?? p.variants[0].color;
   return (
     <>
       <title>{p.name + " | BARCILA"}</title>
@@ -462,9 +571,13 @@ export function Details() {
         <Link to={"/shop?category=" + p.category}>{p.category}</Link> / {p.name}
       </div>
       <Purchase
-        key={p.id + params.toString()}
         p={p}
-        initial={params.get("color") || undefined}
+        color={color}
+        onColorChange={(nextColor) => {
+          const next = new URLSearchParams(params);
+          next.set("color", nextColor);
+          setParams(next, { replace: true, preventScrollReset: true });
+        }}
       />
       <Shelf title="Complete the look" ids={p.related.slice(0, 2)} />
       <Shelf title="You may also like" ids={p.related.slice(2)} />

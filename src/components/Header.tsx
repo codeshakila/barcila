@@ -1,5 +1,6 @@
 import { useShop } from "@/features/shop/store";
 import { useEffect, useRef, useState } from "react";
+import { Link } from "react-router";
 import {
   Menu,
   Search,
@@ -60,9 +61,9 @@ export function Header({ open }: { open: (panel: Panel) => void }) {
                 >
                   The Autumn Edit <ArrowUpRight />
                 </button>
-                <a href="/#collections" onClick={() => setMenu(false)}>
+                <Link to="/#collections" onClick={() => setMenu(false)}>
                   Featured Collections
-                </a>
+                </Link>
               </div>
               {collections.map((item) => (
                 <button
@@ -89,9 +90,9 @@ export function Header({ open }: { open: (panel: Panel) => void }) {
               {item.title}
             </button>
           ))}
-          <a href="/#journal" onClick={() => setMenu(false)}>
+          <Link to="/#journal" onClick={() => setMenu(false)}>
             Journal
-          </a>
+          </Link>
         </nav>
         <div className="compact">
           <IconButton label="Menu" onClick={() => open("Menu")}>
@@ -101,9 +102,9 @@ export function Header({ open }: { open: (panel: Panel) => void }) {
             <Search />
           </IconButton>
         </div>
-        <a className="wordmark" href="/" onClick={() => setMenu(false)}>
+        <Link className="wordmark" to="/" onClick={() => setMenu(false)}>
           {brand.name}
-        </a>
+        </Link>
         <div className="tools">
           {(
             [
