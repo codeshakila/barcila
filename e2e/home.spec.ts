@@ -1,4 +1,40 @@
 import { test, expect } from "@playwright/test";
+
+test("the homepage reports one catalog error and restores all shelves on retry", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const fetchRequest = window.fetch.bind(window);
+    window.fetch = (input, init) => {
+      const url = new URL(
+        input instanceof Request ? input.url : input,
+        location.href,
+      );
+      if (
+        url.pathname === "/api/v1/products" &&
+        !document.documentElement?.hasAttribute("data-catalog-restored")
+      ) {
+        return Promise.resolve(new Response(null, { status: 503 }));
+      }
+      return fetchRequest(input, init);
+    };
+  });
+  await page.goto("/");
+  const alert = page.getByRole("main").getByRole("alert");
+  await expect(alert).toHaveCount(1);
+  await expect(alert).toContainText("Couldn’t load the product catalog.");
+  await page.evaluate(() => {
+    document.documentElement.setAttribute("data-catalog-restored", "");
+  });
+  await alert.getByRole("button", { name: "Try again" }).click();
+  await expect(alert).toHaveCount(0);
+  for (const name of ["New arrivals", "Shop the look", "Best sellers"]) {
+    await expect(
+      page.getByRole("heading", { name, exact: true }),
+    ).toBeVisible();
+  }
+});
+
 test("responsive campaign and navigation", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));

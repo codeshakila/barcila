@@ -3,10 +3,16 @@ import { useNavigate } from "react-router";
 import { Button } from "@/components/ui";
 import { campaign, collections, type Story } from "./editorial";
 import { Hero } from "./Hero";
-import { Shelf, Recent } from "../shop/Products";
+import { Feedback, Shelf } from "../shop/Products";
 import { autumnLook } from "../shop/collections";
+import { useCatalog } from "../shop/model";
+import { useShop } from "../shop/store";
+
 export function Home() {
   const navigate = useNavigate();
+  const catalog = useCatalog();
+  const products = catalog.data;
+  const recent = useShop((state) => state.recent);
   function open(item: Story | "Explore") {
     navigate(typeof item === "string" ? "/shop" : item.href);
   }
@@ -45,7 +51,9 @@ export function Home() {
           View all collections <ArrowRight />
         </button>
       </section>
-      <Shelf title="New arrivals" sort="new" />
+      {products && (
+        <Shelf title="New arrivals" sort="new" products={products} />
+      )}
       <section id="journal">
         <img
           width="555"
@@ -74,10 +82,29 @@ export function Home() {
       </section>
 
       <div id="shop-look">
-        <Shelf title="Shop the look" pieces={autumnLook} />
+        {products ? (
+          <Shelf
+            title="Shop the look"
+            pieces={autumnLook}
+            products={products}
+          />
+        ) : (
+          <section className="shelf">
+            <Feedback
+              message="Couldn’t load the product catalog."
+              retry={catalog.isError ? () => catalog.refetch() : undefined}
+            />
+          </section>
+        )}
       </div>
-      <Shelf title="Best sellers" sort="popular" />
-      <Recent />
+      {products && (
+        <>
+          <Shelf title="Best sellers" sort="popular" products={products} />
+          {recent.length > 0 && (
+            <Shelf title="Recently viewed" ids={recent} products={products} />
+          )}
+        </>
+      )}
     </>
   );
 }

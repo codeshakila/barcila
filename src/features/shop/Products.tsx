@@ -44,10 +44,16 @@ import {
 import { selectPieces, type Piece } from "./collections";
 import { orderLocked, useOrderSubmission } from "./orderSubmission";
 import { ProductPhotos, ProductThumbnail } from "./ProductPhotos";
-export function Feedback({ retry }: { retry?: () => void }) {
+export function Feedback({
+  retry,
+  message = "Couldn’t load this selection.",
+}: {
+  retry?: () => void;
+  message?: string;
+}) {
   return retry ? (
     <div role="alert">
-      Couldn’t load this selection.{" "}
+      {message}{" "}
       <button className="under" onClick={retry}>
         Try again
       </button>
@@ -250,31 +256,28 @@ export function Grid({
 }
 export function Shelf({
   title,
+  products,
   ids,
   sort,
   pieces,
 }: {
   title: string;
+  products: Product[];
   ids?: string[];
   sort?: string;
   pieces?: Piece[];
 }) {
-  const q = useCatalog();
-  if (ids && !ids.length) return null;
-  if (!q.data)
-    return <Feedback retry={q.isError ? () => q.refetch() : undefined} />;
-  const list = q.data;
   const items = pieces
-    ? selectPieces(list, pieces)
+    ? selectPieces(products, pieces)
     : ids
-      ? list
+      ? products
           .filter((p) => ids.includes(p.id))
           .sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id))
       : sort === "new"
-        ? newestFirst(list)
+        ? newestFirst(products)
             .filter((p) => p.variants.some((v) => v.stock))
             .slice(0, 4)
-        : list
+        : products
             .slice()
             .sort((a, b) => b.sales - a.sales)
             .slice(0, 4);
@@ -292,9 +295,14 @@ export function Shelf({
     </section>
   ) : null;
 }
-export function Recent() {
-  const recent = useShop((s) => s.recent);
-  return <Shelf title="Recently viewed" ids={recent} />;
+function RelatedProducts({ ids }: { ids: string[] }) {
+  const catalog = useCatalog();
+  if (!ids.length) return null;
+  if (!catalog.data)
+    return (
+      <Feedback retry={catalog.isError ? () => catalog.refetch() : undefined} />
+    );
+  return <Shelf title="You may also like" ids={ids} products={catalog.data} />;
 }
 function Purchase({
   p,
@@ -649,7 +657,7 @@ export function Details() {
           setParams(next, { replace: true, preventScrollReset: true });
         }}
       />
-      <Shelf title="You may also like" ids={p.related} />
+      <RelatedProducts ids={p.related} />
     </>
   );
 }
