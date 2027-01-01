@@ -90,7 +90,7 @@ useShop.subscribe((next, previous) => {
     resetOrderNotice();
 });
 
-function confirm(
+async function confirm(
   client: QueryClient,
   scope: string,
   receipt: z.infer<typeof order>,
@@ -101,14 +101,15 @@ function confirm(
   const { bag } = useShop.getState();
   // Keep the reference if the account changed and the submitted bag is gone.
   if (!sameAccount && bag !== submittedBag) return;
-  const purchasedBag =
-    bag.length === receipt.lines.length &&
-    receipt.lines.every((line) =>
-      bag.some((v) => v.sku === line.sku && v.qty === line.qty),
-    );
-  // Persist the cleared bag first. An empty in-memory bag can also be the
-  // result of a previous failed write, so retry that write on cleanup.
-  let cleanupPending = (purchasedBag || !bag.length) && !clearPurchasedBag();
+  // Compare under the same lock as other tabs' edits before clearing.
+  let cleanupPending = !(await clearPurchasedBag(
+    (latest) =>
+      !latest.length ||
+      (latest.length === receipt.lines.length &&
+        receipt.lines.every((line) =>
+          latest.some((v) => v.sku === line.sku && v.qty === line.qty),
+        )),
+  ));
   if (!cleanupPending) {
     try {
       sessionStore.remove(scope);
@@ -118,7 +119,8 @@ function confirm(
       cleanupPending = true;
     }
   }
-  if (sameAccount) set({ phase: "confirmed", receipt, name, cleanupPending });
+  if (scope === activeScope)
+    set({ phase: "confirmed", receipt, name, cleanupPending });
   void client.invalidateQueries({ queryKey: ["orders"] });
 }
 
@@ -159,7 +161,7 @@ export async function placeOrder(
         headers: { "Idempotency-Key": key },
         body: JSON.stringify(data),
       });
-      confirm(client, scope, receipt, submittedBag, data.name);
+      await confirm(client, scope, receipt, submittedBag, data.name);
     } catch (error) {
       if (error instanceof ApiError && [400, 402, 422].includes(error.status)) {
         sessionStore.remove(scope);
@@ -205,7 +207,13 @@ export async function checkOrder(client: QueryClient) {
   let scope = activeScope;
   try {
     if (confirmed && scope) {
-      confirm(client, scope, confirmed.receipt, undefined, confirmed.name);
+      await confirm(
+        client,
+        scope,
+        confirmed.receipt,
+        undefined,
+        confirmed.name,
+      );
       return;
     }
     // An existing attempt can still be looked up with read-only storage.
@@ -236,7 +244,7 @@ export async function checkOrder(client: QueryClient) {
       cache: "no-store",
     });
     if (scope !== activeScope) return;
-    if (receipt) confirm(client, scope, receipt);
+    if (receipt) await confirm(client, scope, receipt);
     // Keep the key for a retry in case the original POST is still in transit.
     else
       set({

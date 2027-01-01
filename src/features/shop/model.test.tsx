@@ -124,12 +124,12 @@ test("variant filters must match the same SKU", () => {
     ),
   ).toHaveLength(0);
 });
-test("duplicate items merge up to stock and totals stay in cents", () => {
+test("duplicate items merge up to stock and totals stay in cents", async () => {
   useShop.setState({ bag: [] });
   const v = catalog[0].variants[0];
-  expect(add(v, 1)).toBe(true);
-  expect(add(v, 2)).toBe(true);
-  expect(add(v, 1)).toBe(false);
+  expect(await add(v, 1)).toBe(true);
+  expect(await add(v, 2)).toBe(true);
+  expect(await add(v, 1)).toBe(false);
   expect(totals(catalog, useShop.getState().bag, 10)).toMatchObject({
     discount: 4752,
     shipping: 0,

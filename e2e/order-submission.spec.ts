@@ -59,11 +59,16 @@ async function review(page: Page) {
   await reviewBag(page);
 }
 
-async function reviewBag(page: Page) {
+async function reviewBag(page: Page, useAccount = false) {
   const main = page.getByRole("main");
   await page.getByRole("dialog").getByText("Checkout").click();
-  await main.getByLabel("Full name").fill("Guest Demo");
-  await main.getByLabel("Email").fill("guest@example.com");
+  if (useAccount) {
+    await button(page, "Use my account details").click();
+    await expect(main.getByLabel("Email")).toHaveValue("demo@example.com");
+  } else {
+    await main.getByLabel("Full name").fill("Guest Demo");
+    await main.getByLabel("Email").fill("guest@example.com");
+  }
   await button(page, "Continue").click();
   await main.getByLabel("street").fill("12 Pine Street");
   await main.getByLabel("city").fill("Boston");
@@ -389,7 +394,7 @@ test("a lost sign-in response and lost receipt recover under the authenticated a
   });
   await signIn(page);
   await button(page, "Shopping bag").click();
-  await reviewBag(page);
+  await reviewBag(page, true);
   await interrupt(page, "lost");
   await button(page, "Place order").click();
   await expect(button(page, "Check order status")).toBeVisible();

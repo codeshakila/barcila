@@ -46,7 +46,9 @@ export function Search() {
   const q = useResults("limit=5&q=" + encodeURIComponent(value));
   function go(text: string) {
     if (text)
-      update({ terms: [text, ...terms.filter((x) => x !== text)].slice(0, 5) });
+      void update(({ terms }) => ({
+        terms: [text, ...terms.filter((x) => x !== text)].slice(0, 5),
+      }));
     navigate("/search?q=" + encodeURIComponent(text), {
       state: { searchSubmission: sourceEntry },
     });
