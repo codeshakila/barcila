@@ -72,6 +72,23 @@ export const catalog: Product[] = rows.map((row, i) => {
         : ["Navy", "Beige"];
   const extra = additionalColors[ids[i]];
   if (extra) colors.push(extra.color);
+  const media = colors.map((color, j) => {
+    const image =
+      color === extra?.color
+        ? extra.image
+        : "/images/p" + (2 * i + j) + ".webp";
+    const base = image
+      .replace("/images/", "/images/details/")
+      .replace(".webp", "");
+    return {
+      image,
+      views: {
+        front: base + "-front.webp",
+        back: base + "-back.webp",
+        detail: base + "-detail.webp",
+      },
+    };
+  });
   const sizes = ["Accessories", "Bags"].includes(category)
     ? ["One size"]
     : category === "Shoes"
@@ -102,10 +119,7 @@ export const catalog: Product[] = rows.map((row, i) => {
         sku: "BC-" + i + "-" + j + "-" + k,
         color,
         size,
-        image:
-          color === extra?.color
-            ? extra.image
-            : "/images/p" + (2 * i + j) + ".webp",
+        ...media[j],
         price: i % 4 === 0 && !j ? Math.round(price * 0.8) : price,
         stock: i === 39 || (k === 4 && j === 1) ? 0 : 3 + ((i + k + j) % 6),
       })),

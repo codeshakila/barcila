@@ -1,8 +1,23 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useParams, useSearchParams, useLocation } from "react-router";
 import { useQuery } from "@tanstack/react-query";
-import { z } from "zod";
-import { Heart, Plus, Expand } from "lucide-react";
+import {
+  Heart,
+  Plus,
+  Expand,
+  ShoppingBag,
+  Truck,
+  RotateCcw,
+  ChevronRight,
+} from "lucide-react";
+import { DetailGallery } from "./DetailGallery";
+import { SizeGuide } from "./SizeGuide";
+import {
+  ProductReviews,
+  ReviewLink,
+  useProductReviews,
+} from "./ProductReviews";
+import "./detail.css";
 import { ApiError } from "@/services/http";
 import { Drawer, IconButton } from "@/components/ui";
 import {
@@ -260,6 +275,7 @@ function Purchase({
   p,
   color,
   onColorChange,
+  reviews,
   compact,
   done,
 }: {
@@ -267,6 +283,7 @@ function Purchase({
   color: string;
   onColorChange: (color: string) => void;
   compact?: boolean;
+  reviews?: ReturnType<typeof useProductReviews>;
   done?: () => void;
 }) {
   const moving = useLocation().pathname === "/wishlist";
@@ -295,63 +312,77 @@ function Purchase({
   const maxQuantity = selected ? remaining : 1;
   const qty = Math.min(selection.qty, maxQuantity);
   const available = choices.some((v) => v.stock > 0);
+  const choose = (size: string) => setSelection({ ...initialSelection, size });
   return (
     <div className={compact ? "quick" : "detail"}>
-      <div>
-        <ProductPhotos name={p.name} photos={p.variants} requested={v}>
-          {(frame, retry, shown) => (
-            <div className="gallery-stage">
-              <button
-                className="gallery"
-                aria-label="Zoom image"
-                disabled={!shown}
-                onClick={() => setZoom(true)}
-                onTouchStart={(e) => (start.current = e.touches[0].clientX)}
-                onTouchEnd={(e) => {
-                  const dx = e.changedTouches[0].clientX - start.current;
-                  if (Math.abs(dx) > 45) {
-                    const next = colors.indexOf(color) + (dx < 0 ? 1 : -1);
-                    const nextColor =
-                      colors[(next + colors.length) % colors.length];
-                    if (nextColor !== color) onColorChange(nextColor);
-                  }
-                }}
-              >
-                {frame}
-                {shown && <Expand />}
-              </button>
-              {retry}
-              {zoom && shown && (
-                <dialog
-                  className="zoom"
-                  ref={(el) => {
-                    if (el && !el.open) el.showModal();
+      {!compact ? (
+        <DetailGallery p={p} variant={v} />
+      ) : (
+        <div>
+          <ProductPhotos name={p.name} photos={p.variants} requested={v}>
+            {(frame, retry, shown) => (
+              <div className="gallery-stage">
+                <button
+                  className="gallery"
+                  aria-label="Zoom image"
+                  disabled={!shown}
+                  onClick={() => setZoom(true)}
+                  onTouchStart={(e) => (start.current = e.touches[0].clientX)}
+                  onTouchEnd={(e) => {
+                    const dx = e.changedTouches[0].clientX - start.current;
+                    if (Math.abs(dx) > 45) {
+                      const next = colors.indexOf(color) + (dx < 0 ? 1 : -1);
+                      const nextColor =
+                        colors[(next + colors.length) % colors.length];
+                      if (nextColor !== color) onColorChange(nextColor);
+                    }
                   }}
-                  aria-label="Image viewer"
-                  onCancel={() => setZoom(false)}
                 >
-                  <button onClick={() => setZoom(false)}>Close ×</button>
-                  <img
-                    src={shown.src}
-                    alt={shown.alt}
-                    width={480}
-                    height={600}
-                  />
-                </dialog>
-              )}
-            </div>
-          )}
-        </ProductPhotos>
-      </div>
+                  {frame}
+                  {shown && <Expand />}
+                </button>
+                {retry}
+                {zoom && shown && (
+                  <dialog
+                    className="zoom"
+                    ref={(el) => {
+                      if (el && !el.open) el.showModal();
+                    }}
+                    aria-label="Image viewer"
+                    onCancel={() => setZoom(false)}
+                  >
+                    <button onClick={() => setZoom(false)}>Close ×</button>
+                    <img
+                      src={shown.src}
+                      alt={shown.alt}
+                      width={480}
+                      height={600}
+                    />
+                  </dialog>
+                )}
+              </div>
+            )}
+          </ProductPhotos>
+        </div>
+      )}
       <div className="purchase">
-        {!compact && <h1>{p.name}</h1>}
-        <div className="spread">
+        {!compact && (
+          <div className="detail-title">
+            <h1>{p.name}</h1>
+            <Favorite p={p} />
+          </div>
+        )}
+        <div className="spread detail-price">
           <Price p={p} v={v} />
-          <Favorite p={p} />
+          {compact ? (
+            <Favorite p={p} />
+          ) : (
+            reviews && <ReviewLink reviews={reviews} />
+          )}
         </div>
         <p>{p.description}</p>
         <h3>Color · {color}</h3>
-        <div className="choices">
+        <div className="choices detail-colors">
           {colors.map((c) => {
             const thumbnail =
               c === preferred.color
@@ -376,30 +407,30 @@ function Purchase({
             );
           })}
         </div>
-        <h3>Size</h3>
-        <div className="choices">
+        <div className="spread size-heading">
+          <h3>Size</h3>
+          {choices.length > 1 && (
+            <SizeGuide
+              p={p}
+              choices={choices}
+              selected={selected}
+              choose={choose}
+            />
+          )}
+        </div>
+        <div className="choices detail-sizes">
           {choices.map((x) => (
             <button
               key={x.sku}
               disabled={!x.stock}
               aria-pressed={selected === x}
-              onClick={() =>
-                setSelection({ ...initialSelection, size: x.size })
-              }
+              onClick={() => choose(x.size)}
             >
               {x.size}
             </button>
           ))}
         </div>
-        {choices.length > 1 && (
-          <details>
-            <summary>Size guide</summary>
-            {p.category === "Shoes"
-              ? "EU 38–42 correspond to foot lengths of approximately 24–27 cm."
-              : "XS / S / M / L / XL correspond to waist measurements of 64 / 70 / 76 / 82 / 88 cm."}
-          </details>
-        )}
-        <div className="spread">
+        <div className="spread detail-stock">
           <Quantity
             value={qty}
             max={maxQuantity}
@@ -439,6 +470,7 @@ function Purchase({
             window.dispatchEvent(new Event("open-bag"));
           }}
         >
+          {!compact && <ShoppingBag aria-hidden="true" />}
           {locked ? "Order in progress" : moving ? "Move to bag" : "Add to bag"}
         </button>
         {locked && (
@@ -452,51 +484,57 @@ function Purchase({
           </Link>
         ) : (
           <>
+            <div className="delivery-note">
+              <Truck />{" "}
+              {v.price > 15000
+                ? "Complimentary standard shipping"
+                : "Free shipping on orders over $150"}
+            </div>
             <details>
-              <summary>Materials & care</summary>
-              {p.material} · {p.care} <small>SKU {v.sku}</small>
+              <summary>
+                Materials & care <Plus />
+              </summary>
+              <p>
+                {p.material} · {p.care}
+              </p>
+              <small>SKU {v.sku}</small>
             </details>
             <details>
-              <summary>Delivery & returns</summary>Standard delivery in 3–5
-              business days. Free over $150. Return unworn items within 30 days.
+              <summary>
+                Delivery & returns <Plus />
+              </summary>
+              <p>Standard delivery in 3–5 business days. Free over $150.</p>
+              <div className="delivery-note">
+                <RotateCcw />
+                Return unworn items within 30 days.
+              </div>
             </details>
-            <Reviews p={p} />
           </>
         )}
       </div>
     </div>
   );
 }
-function Reviews({ p }: { p: Product }) {
-  const q = useQuery({
-    queryKey: ["reviews", p.id],
-    queryFn: ({ signal }) =>
-      api(
-        "/products/" + p.id + "/reviews",
-        z.array(
-          z.object({ name: z.string(), stars: z.number(), text: z.string() }),
-        ),
-        undefined,
-        signal,
-      ),
-  });
+function ProductDetail({
+  p,
+  color,
+  onColorChange,
+}: {
+  p: Product;
+  color: string;
+  onColorChange: (next: string) => void;
+}) {
+  const reviews = useProductReviews(p);
   return (
-    <details>
-      <summary>
-        Reviews ({p.reviews}) · {p.rating} / 5
-      </summary>
-      {q.data ? (
-        q.data.map((r) => (
-          <p key={r.name}>
-            {r.name} · {r.stars}/5
-            <br />
-            {r.text}
-          </p>
-        ))
-      ) : (
-        <Feedback retry={q.isError ? () => q.refetch() : undefined} />
-      )}
-    </details>
+    <>
+      <Purchase
+        p={p}
+        color={color}
+        onColorChange={onColorChange}
+        reviews={reviews}
+      />
+      <ProductReviews p={p} reviews={reviews} />
+    </>
   );
 }
 export function Details() {
@@ -566,11 +604,15 @@ export function Details() {
           })),
         })}
       </script>
-      <div className="crumb">
-        <Link to="/shop">Shop</Link> /{" "}
-        <Link to={"/shop?category=" + p.category}>{p.category}</Link> / {p.name}
+      <div className="crumb" aria-label="Breadcrumb" role="navigation">
+        <Link to="/shop">Shop</Link>
+        <ChevronRight />
+        <Link to={"/shop?category=" + p.category}>{p.category}</Link>
+        <ChevronRight />
+        <span>{p.name}</span>
       </div>
-      <Purchase
+      <ProductDetail
+        key={p.id}
         p={p}
         color={color}
         onColorChange={(nextColor) => {
@@ -579,8 +621,7 @@ export function Details() {
           setParams(next, { replace: true, preventScrollReset: true });
         }}
       />
-      <Shelf title="Complete the look" ids={p.related.slice(0, 2)} />
-      <Shelf title="You may also like" ids={p.related.slice(2)} />
+      <Shelf title="You may also like" ids={p.related} />
     </>
   );
 }

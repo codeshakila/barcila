@@ -3,6 +3,7 @@ import { brand } from "@/app/config";
 import { request } from "@/services/http";
 import { ready } from "@/services/ready";
 import { useQuery } from "@tanstack/react-query";
+const detailImage = z.string().regex(/^\/images\/details\/[\w-]+\.webp$/);
 export const variant = z.object({
   sku: z.string(),
   color: z.string(),
@@ -10,6 +11,9 @@ export const variant = z.object({
   price: z.number().int().positive(),
   stock: z.number().int().nonnegative(),
   image: z.string().regex(/^\/images\/[\w-]+\.webp$/),
+  views: z
+    .object({ front: detailImage, back: detailImage, detail: detailImage })
+    .optional(),
 });
 export const product = z.object({
   id: z.string(),

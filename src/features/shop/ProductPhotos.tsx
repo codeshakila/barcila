@@ -9,7 +9,7 @@ type Attempt = { version: number; status?: "ready" | "failed" };
 // this page visit so a later visit tries the original catalog URL again.
 const useRecovered = create<Record<string, number>>(() => ({}));
 const photoSource = (image: string, version?: number) =>
-  version ? image + "?retry=" + version : image;
+  version ? image.split("?retry=")[0] + "?retry=" + version : image;
 
 export function ProductPhotos({
   name,
@@ -70,8 +70,11 @@ export function ProductPhotos({
       ? requested.color
       : uniquePhotos.find((photo) => photo.image === shown)?.color;
   const visible =
-    shown && shownColor
-      ? { src: source(shown), alt: shownColor + " " + name }
+    shown && shownColor !== undefined
+      ? {
+          src: source(shown),
+          alt: [shownColor, name].filter(Boolean).join(" "),
+        }
       : undefined;
   const frame = (
     <span className="product-photo">
