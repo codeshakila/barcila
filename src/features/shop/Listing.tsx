@@ -396,20 +396,26 @@ export function Listing() {
   );
 }
 export function Wishlist() {
-  const ids = useShop((s) => s.saved),
+  const saved = useShop((s) => s.saved),
     q = useCatalog();
+  const items = q.data?.flatMap((p) => {
+    const entry = saved.find(({ id }) => id === p.id);
+    if (!entry) return [];
+    const selected = p.variants.find((v) => v.color === entry.color);
+    return [selected ? { ...p, preferredSku: selected.sku } : p];
+  });
   return (
     <>
       <h1>Wishlist</h1>
-      {!ids.length ? (
+      {!saved.length || items?.length === 0 ? (
         <p>
           Your wishlist is empty.{" "}
           <Link className="under" to="/shop">
             Explore the collection
           </Link>
         </p>
-      ) : q.data ? (
-        <Grid items={q.data.filter((p) => ids.includes(p.id))} />
+      ) : items ? (
+        <Grid items={items} wishlist={saved} />
       ) : (
         <Feedback retry={q.isError ? () => q.refetch() : undefined} />
       )}

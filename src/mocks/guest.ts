@@ -1,7 +1,7 @@
 import { http, HttpResponse } from "msw";
 import { z } from "zod";
 import { apiBase } from "@/app/config";
-import { add, useShop, update } from "@/features/shop/store";
+import { add, rememberColor, useShop, update } from "@/features/shop/store";
 import {
   orderLocked,
   useOrderSubmission,
@@ -10,7 +10,7 @@ import { line } from "@/features/shop/model";
 import { catalog } from "./catalog";
 const state = useShop.getState;
 const cart = () => HttpResponse.json(state().bag);
-const wishlist = () => HttpResponse.json(state().saved);
+const wishlist = () => HttpResponse.json(state().saved.map(({ id }) => id));
 const invalid = () =>
   HttpResponse.json({ error: "Invalid item or stock limit" }, { status: 422 });
 const variants = catalog.flatMap((p) => p.variants);
@@ -52,17 +52,26 @@ export const guestHandlers = [
   }),
   http.get(apiBase + "/wishlist", wishlist),
   http.post(apiBase + "/wishlist", async ({ request }) => {
-    const item = z.object({ id: z.string() }).safeParse(await request.json());
-    if (!item.success || !catalog.some((p) => p.id === item.data.id))
+    const item = z
+      .object({ id: z.string(), color: z.string().optional() })
+      .safeParse(await request.json());
+    if (!item.success) return invalid();
+    const { id, color } = item.data;
+    const p = catalog.find((p) => p.id === id);
+    if (
+      !p ||
+      (color !== undefined && !p.variants.some((v) => v.color === color))
+    )
       return invalid();
-    await update(({ saved }) => ({
-      saved: [...new Set([item.data.id, ...saved])],
-    }));
+    await update(({ saved }) => {
+      if (color === undefined && saved.some((entry) => entry.id === id)) return;
+      return { saved: rememberColor(saved, item.data) };
+    });
     return wishlist();
   }),
   http.delete(apiBase + "/wishlist/:id", async ({ params }) => {
     await update(({ saved }) => ({
-      saved: saved.filter((id) => id !== params.id),
+      saved: saved.filter(({ id }) => id !== params.id),
     }));
     return wishlist();
   }),

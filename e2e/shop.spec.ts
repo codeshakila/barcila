@@ -8,6 +8,7 @@ test("mobile purchase, persistence, discount and payment retry", async ({
   await btn("Filters +").click();
   await page.getByLabel("category").selectOption("Dresses");
   await btn("Apply filters").click();
+  await expect(page).toHaveURL(/category=Dresses/);
   await page.getByLabel("Sort").selectOption("low");
   await expect(page).toHaveURL(/category=Dresses&sort=low/);
   await expect(page.locator(".card a").first()).toContainText("Tie Wrap Dress");
