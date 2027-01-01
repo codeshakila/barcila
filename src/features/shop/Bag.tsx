@@ -5,7 +5,7 @@ import { api, money, totals, useCatalog, productUrl } from "./model";
 import { coupon } from "./contracts";
 import { Feedback, Quantity } from "./Products";
 import { ProductThumbnail } from "./ProductPhotos";
-import { update, useShop } from "./store";
+import { rememberColor, update, useShop } from "./store";
 import { orderLocked, useOrderSubmission } from "./orderSubmission";
 export function Bag({
   drawer = false,
@@ -125,12 +125,15 @@ export function Bag({
                 >
                   Remove
                 </button>
-                {p && (
+                {p && v && (
                   <button
                     className="under"
                     onClick={() =>
                       update(({ bag, saved }) => ({
-                        saved: uniqueIds([...saved, p.id]),
+                        saved: rememberColor(saved, {
+                          id: p.id,
+                          color: v.color,
+                        }),
                         bag: bag.filter((l) => l.sku !== sku),
                       }))
                     }
@@ -210,7 +213,4 @@ export function Bag({
       )}
     </section>
   );
-}
-function uniqueIds(ids: string[]) {
-  return [...new Set(ids)];
 }

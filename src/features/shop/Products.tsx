@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, useParams, useSearchParams, useLocation } from "react-router";
+import { Link, useParams, useSearchParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import {
   Heart,
@@ -31,7 +31,15 @@ import {
   type Product,
   type Variant,
 } from "./model";
-import { useShop, add, quantityInBag, save, update } from "./store";
+import {
+  useShop,
+  add,
+  quantityInBag,
+  save,
+  savedColor,
+  update,
+  type WishlistEntry,
+} from "./store";
 import { selectPieces, type Piece } from "./collections";
 import { orderLocked, useOrderSubmission } from "./orderSubmission";
 import { ProductPhotos, ProductThumbnail } from "./ProductPhotos";
@@ -62,13 +70,16 @@ export function Price({ p, v }: { p: Product; v: Variant }) {
     </span>
   );
 }
-function Favorite({ p }: { p: Product }) {
-  const saved = useShop((s) => s.saved.includes(p.id));
+function Favorite({ p, color }: { p: Product; color: string }) {
+  const fallbackColor = preferredVariant(p).color;
+  const colors = p.variants.map((v) => v.color);
+  const entry = useShop((s) => s.saved.find(({ id }) => id === p.id));
+  const saved = !!entry && savedColor(entry, colors, fallbackColor) === color;
   return (
     <IconButton
       label={(saved ? "Remove from wishlist " : "Save ") + p.name}
       aria-pressed={saved}
-      onClick={() => save(p.id)}
+      onClick={() => save(p.id, color, colors, fallbackColor)}
     >
       <Heart fill={saved ? "currentColor" : "none"} />
     </IconButton>
@@ -157,7 +168,7 @@ function Card({ p, quick }: { p: Product; quick: (color: string) => void }) {
           </>
         )}
       </ProductPhotos>
-      <Favorite p={p} />
+      <Favorite p={p} color={variant.color} />
       <div className="swatches" role="group" aria-label={p.name + " colors"}>
         {photos.map(({ color }) => (
           <button
@@ -193,11 +204,17 @@ function Card({ p, quick }: { p: Product; quick: (color: string) => void }) {
 export function Grid({
   items,
   dense = false,
+  wishlist,
 }: {
   items: Product[];
   dense?: boolean;
+  wishlist?: WishlistEntry[];
 }) {
-  const [quick, set] = useState<{ product: Product; color: string }>();
+  const [quick, set] = useState<{
+    product: Product;
+    color: string;
+    entry?: WishlistEntry;
+  }>();
   return (
     <>
       <div className={"products " + (dense ? "dense" : "")}>
@@ -205,7 +222,13 @@ export function Grid({
           <Card
             p={p}
             key={p.id + ":" + preferredVariant(p).color}
-            quick={(color) => set({ product: p, color })}
+            quick={(color) =>
+              set({
+                product: p,
+                color,
+                entry: wishlist?.find(({ id }) => id === p.id),
+              })
+            }
           />
         ))}
       </div>
@@ -216,6 +239,7 @@ export function Grid({
             color={quick.color}
             onColorChange={(color) => set({ ...quick, color })}
             compact
+            wishlistEntry={quick.entry}
             done={() => set(undefined)}
           />
         </Drawer>
@@ -278,6 +302,7 @@ function Purchase({
   reviews,
   compact,
   done,
+  wishlistEntry,
 }: {
   p: Product;
   color: string;
@@ -285,8 +310,8 @@ function Purchase({
   compact?: boolean;
   reviews?: ReturnType<typeof useProductReviews>;
   done?: () => void;
+  wishlistEntry?: WishlistEntry;
 }) {
-  const moving = useLocation().pathname === "/wishlist";
   const locked = useOrderSubmission(orderLocked);
   const preferred = preferredVariant(p);
   const colors = unique([preferred.color, ...p.variants.map((v) => v.color)]);
@@ -369,13 +394,13 @@ function Purchase({
         {!compact && (
           <div className="detail-title">
             <h1>{p.name}</h1>
-            <Favorite p={p} />
+            <Favorite p={p} color={color} />
           </div>
         )}
         <div className="spread detail-price">
           <Price p={p} v={v} />
           {compact ? (
-            <Favorite p={p} />
+            <Favorite p={p} color={color} />
           ) : (
             reviews && <ReviewLink reviews={reviews} />
           )}
@@ -458,7 +483,7 @@ function Purchase({
               orderLocked(useOrderSubmission.getState())
             )
               return;
-            if (!(await add(selected, qty, moving ? p.id : undefined)))
+            if (!(await add(selected, qty, wishlistEntry)))
               return setSelection({
                 ...selection,
                 error: "This quantity exceeds stock including your bag.",
@@ -469,7 +494,11 @@ function Purchase({
           }}
         >
           {!compact && <ShoppingBag aria-hidden="true" />}
-          {locked ? "Order in progress" : moving ? "Move to bag" : "Add to bag"}
+          {locked
+            ? "Order in progress"
+            : wishlistEntry
+              ? "Move to bag"
+              : "Add to bag"}
         </button>
         {locked && (
           <Link className="under" to="/checkout">

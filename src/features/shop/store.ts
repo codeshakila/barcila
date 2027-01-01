@@ -1,9 +1,11 @@
 import { create } from "zustand";
 import type { Line, Variant } from "./model";
 
+export type WishlistEntry = { id: string; color?: string };
+
 type Data = {
   bag: Line[];
-  saved: string[];
+  saved: WishlistEntry[];
   recent: string[];
   terms: string[];
   coupon: string;
@@ -20,7 +22,18 @@ function read(): Data | undefined {
     return undefined;
   }
   try {
-    return raw ? { ...empty, ...JSON.parse(raw).state } : empty;
+    if (!raw) return empty;
+    const state = JSON.parse(raw).state;
+    const saved = new Map<string, WishlistEntry>();
+    if (Array.isArray(state?.saved)) {
+      for (const item of state.saved) {
+        const id = typeof item === "string" ? item : item?.id;
+        if (typeof id !== "string" || !id || saved.has(id)) continue;
+        const color = typeof item?.color === "string" ? item.color : undefined;
+        saved.set(id, { id, color });
+      }
+    }
+    return { ...empty, ...state, saved: [...saved.values()] };
   } catch {
     return empty;
   }
@@ -100,9 +113,33 @@ export async function clearPurchasedBag(shouldClear: (bag: Line[]) => boolean) {
   return skipped || written;
 }
 
-export function save(id: string) {
+export function rememberColor(saved: WishlistEntry[], entry: WishlistEntry) {
+  return [entry, ...saved.filter(({ id }) => id !== entry.id)];
+}
+
+export function savedColor(
+  entry: WishlistEntry,
+  colors: string[],
+  fallbackColor: string,
+) {
+  return entry.color && colors.includes(entry.color)
+    ? entry.color
+    : fallbackColor;
+}
+
+export function save(
+  id: string,
+  color: string,
+  colors: string[],
+  fallbackColor: string,
+) {
   return update(({ saved }) => ({
-    saved: saved.includes(id) ? saved.filter((x) => x !== id) : [id, ...saved],
+    saved: saved.some(
+      (entry) =>
+        entry.id === id && savedColor(entry, colors, fallbackColor) === color,
+    )
+      ? saved.filter((entry) => entry.id !== id)
+      : rememberColor(saved, { id, color }),
   }));
 }
 
@@ -110,7 +147,11 @@ export function quantityInBag(bag: Line[], sku: string) {
   return bag.find((line) => line.sku === sku)?.qty ?? 0;
 }
 
-export async function add(v: Variant, qty: number, moveFromWishlist?: string) {
+export async function add(
+  v: Variant,
+  qty: number,
+  moveFromWishlist?: WishlistEntry,
+) {
   if (!Number.isInteger(qty) || qty < 1) return false;
   let added = false;
   await update(({ bag, saved }) => {
@@ -120,7 +161,11 @@ export async function add(v: Variant, qty: number, moveFromWishlist?: string) {
     return {
       bag: [{ sku: v.sku, qty: count }, ...bag.filter((l) => l.sku !== v.sku)],
       ...(moveFromWishlist && {
-        saved: saved.filter((id) => id !== moveFromWishlist),
+        saved: saved.filter(
+          (entry) =>
+            entry.id !== moveFromWishlist.id ||
+            entry.color !== moveFromWishlist.color,
+        ),
       }),
     };
   });
