@@ -15,6 +15,7 @@ import { Newsletter } from "@/features/newsletter/Newsletter";
 import { Bag } from "@/features/shop/Bag";
 import { Search } from "@/features/shop/Listing";
 import { pages } from "./pages";
+import { useSmoothScroll } from "./useSmoothScroll";
 const paths: Record<string, string> = {
   Account: "/account",
   Wishlist: "/wishlist",
@@ -86,6 +87,7 @@ function Navigation() {
 
 export function Layout() {
   const loc = useLocation();
+  useSmoothScroll(loc.key);
   const title =
     loc.pathname.split("/").pop()?.replaceAll("-", " ") || "The Autumn Edit";
   useEffect(() => {
@@ -108,7 +110,7 @@ export function Layout() {
         Skip to content
       </a>
       <Navigation key={loc.key} />
-      <main id="main" className={loc.pathname === "/" ? "" : "page"}>
+      <main id="main" className={loc.pathname === "/" ? "home" : "page"}>
         <Outlet key={loc.pathname} />
       </main>
       <footer>
@@ -131,7 +133,15 @@ export function Layout() {
             </Link>
           ))}
         </section>
-        <div className="spread border-t border-black/20 pt-5 col-span-full">
+        <img
+          className="footer-wordmark"
+          src="/barcila.svg"
+          width="648"
+          height="114"
+          alt=""
+          loading="lazy"
+        />
+        <div className="spread footer-base">
           <span>
             © 2026 {brand.name} / {brand.currency}
           </span>

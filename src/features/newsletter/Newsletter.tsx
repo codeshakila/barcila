@@ -15,7 +15,9 @@ export function Newsletter() {
   });
   return (
     <section id="newsletter">
-      <h2>Letters from BARCILA</h2>
+      <h2>
+        Letters from <i>Barcila</i>
+      </h2>
       <p>Seasonal campaigns, new arrivals and notes from the studio.</p>
       {mutation.isSuccess ? (
         <p role="status">

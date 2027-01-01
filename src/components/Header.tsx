@@ -103,7 +103,7 @@ export function Header({ open }: { open: (panel: Panel) => void }) {
           </IconButton>
         </div>
         <Link className="wordmark" to="/" onClick={() => setMenu(false)}>
-          {brand.name}
+          <img src="/barcila.svg" width="648" height="114" alt={brand.name} />
         </Link>
         <div className="tools">
           {(

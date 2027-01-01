@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { z } from "zod";
+import { Grid2X2, SlidersHorizontal } from "lucide-react";
 import {
   api,
   money,
@@ -54,7 +55,7 @@ export function Search() {
     });
   }
   return (
-    <div className="fields">
+    <div className="fields search-panel">
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -206,10 +207,12 @@ export function Listing() {
         "All pieces";
   return (
     <>
-      {collection?.caption && (
-        <span className="label">{collection.caption}</span>
-      )}
-      <div className="spread">
+      <div className="catalog-heading">
+        {collection?.caption ? (
+          <span className="label">{collection.caption}</span>
+        ) : (
+          <span className="monogram" aria-hidden="true" />
+        )}
         <h1>{title}</h1>
         {collection && (
           <Link className="under" to="/shop">
@@ -224,7 +227,7 @@ export function Listing() {
             toggle(true);
           }}
         >
-          Filters +
+          <SlidersHorizontal aria-hidden="true" /> Filters +
         </button>
         <span>
           {q.data?.count ?? "…"} {q.data?.count === 1 ? "piece" : "pieces"}
@@ -233,7 +236,7 @@ export function Listing() {
           aria-pressed={params.has("dense")}
           onClick={() => change({ dense: params.has("dense") ? "" : "1" })}
         >
-          Grid
+          <Grid2X2 aria-hidden="true" /> Grid
         </button>
         <select
           aria-label="Sort"
@@ -378,7 +381,7 @@ export function Listing() {
             dense={params.has("dense")}
           />
           {q.data.count > 12 && (
-            <div className="choices justify-center">
+            <div className="choices pagination justify-center">
               {Array.from({ length: Math.ceil(q.data.count / 12) }, (_, i) => (
                 <button
                   key={i}
@@ -406,7 +409,10 @@ export function Wishlist() {
   });
   return (
     <>
-      <h1>Wishlist</h1>
+      <div className="catalog-heading">
+        <span className="monogram" aria-hidden="true" />
+        <h1>Wishlist</h1>
+      </div>
       {!saved.length || items?.length === 0 ? (
         <p>
           Your wishlist is empty.{" "}

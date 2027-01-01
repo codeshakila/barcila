@@ -37,13 +37,7 @@ export function DetailGallery({
   function move(index: number) {
     const row = track.current;
     const target = row?.children[index] as HTMLElement | undefined;
-    if (row && target)
-      row.scrollTo({
-        left: target.offsetLeft,
-        behavior: matchMedia("(prefers-reduced-motion: reduce)").matches
-          ? "instant"
-          : "smooth",
-      });
+    if (row && target) row.scrollTo({ left: target.offsetLeft });
   }
   return (
     <section className="detail-media" aria-label="Product photos">

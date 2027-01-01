@@ -14,13 +14,11 @@ export function Home() {
     <>
       <Hero open={open} />
       <section className="collections" id="collections">
-        <div className="flex items-center justify-between gap-2">
-          <h2>Featured Collections</h2>
-          <button className="link" onClick={() => open("Explore")}>
-            View all <ArrowRight />
-          </button>
+        <div className="signature" aria-hidden="true">
+          <span className="monogram" />
         </div>
-        <div className="grid gap-5 sm:grid-cols-3">
+        <h2>The Collections</h2>
+        <div className="collection-grid">
           {collections.map((item) => (
             <button
               className="tile"
@@ -43,6 +41,9 @@ export function Home() {
             </button>
           ))}
         </div>
+        <button className="link" onClick={() => open("Explore")}>
+          View all collections <ArrowRight />
+        </button>
       </section>
       <Shelf title="New arrivals" sort="new" />
       <section id="journal">
@@ -54,8 +55,10 @@ export function Home() {
           alt={campaign.alt}
         />
         <div>
-          <span className="label">The Journal &nbsp; / &nbsp; Look 01</span>
-          <h2>The Art of Layering</h2>
+          <span className="label">The Journal</span>
+          <h2>
+            The Art of <i>Layering</i>
+          </h2>
           <p>
             An espresso blazer over a white ribbed tank, with camel trousers and
             a slim leather belt.

@@ -104,7 +104,8 @@ function AccountForm({
   });
   const submitting = mode === "forgot-password" ? recovery : auth;
   return (
-    <div className="narrow fields">
+    <div className="account-access fields">
+      <span className="monogram" aria-hidden="true" />
       <h1>{modes[mode]}</h1>
       <p>
         Use fictional details and a unique demo password. Try demo@example.com

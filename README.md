@@ -46,7 +46,7 @@ Open the localhost URL printed by Vite. The mock API starts automatically. Leave
 
 ## Design and architecture
 
-Playfair Display sets editorial titles. Inter handles controls and body text. Both are served locally. The Tailwind theme in src/styles.css defines type, spacing, colors and motion. src/shop.css covers commerce layouts. The homepage uses a portrait hero crop on phones. Catalog photography shows two colorways per style, one view per color. Some source crops have limited zoom detail.
+Bodoni Moda sets editorial titles. DM Sans handles product names, controls and body text. Both are served locally. The Tailwind theme in src/styles.css defines type, spacing, colors and motion. src/shop.css covers commerce layouts. The homepage uses a portrait hero crop on phones. Catalog photography shows two colorways per style, one view per color. Some source crops have limited zoom detail.
 
 Read [architecture and contracts](docs/architecture.md) before connecting an API. Copy .env.example to .env.local for overrides. Never include secrets in Vite variables.
 

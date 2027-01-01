@@ -145,7 +145,7 @@ export function Checkout() {
     <>
       <h1>Checkout</h1>
       <p>Demo checkout · Use fictional details only.</p>
-      <div className="split">
+      <div className="split checkout">
         <form
           className="fields"
           aria-busy={pending}

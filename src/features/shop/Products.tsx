@@ -9,6 +9,7 @@ import {
   Truck,
   RotateCcw,
   ChevronRight,
+  ArrowRight,
 } from "lucide-react";
 import { DetailGallery } from "./DetailGallery";
 import { SizeGuide } from "./SizeGuide";
@@ -282,8 +283,8 @@ export function Shelf({
       <div className="spread">
         <h2>{title}</h2>
         {sort && (
-          <Link className="under" to={"/shop?sort=" + sort + "&stock=yes"}>
-            View all
+          <Link className="link" to={"/shop?sort=" + sort + "&stock=yes"}>
+            View all <ArrowRight />
           </Link>
         )}
       </div>

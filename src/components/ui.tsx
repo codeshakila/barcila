@@ -50,7 +50,7 @@ export function Drawer({
       }}
     >
       <div className="panel">
-        <div className="flex items-center justify-between gap-2">
+        <div className="panel-heading">
           <h2 id={titleId}>{title}</h2>
           <IconButton label="Close" onClick={close}>
             <X />
