@@ -615,13 +615,39 @@ for (const surface of ["Quick View", "product page", "card"] as const) {
       await expect(scope.locator(".purchase")).toContainText("$198");
       await button(page, "Zoom image").click();
       const zoom = page.getByRole("dialog", { name: "Image viewer" });
-      await expect(zoom.getByRole("img")).toHaveAccessibleName(
-        "Espresso Column Maxi Dress",
-      );
+      if (surface === "product page") {
+        const unavailable = zoom.getByRole("status");
+        await expect(unavailable).toHaveText("Ivory photo unavailable");
+        await expect(zoom.getByRole("img")).toHaveCount(0);
+        await expect(button(page, "Zoom in")).toBeDisabled();
+        for (const angle of ["Back", "Fabric & stitching", "On model"]) {
+          await button(page, "Next photo").click();
+          await expect(zoom.getByRole("img")).toHaveAccessibleName(
+            "Ivory Column Maxi Dress · " + angle,
+          );
+        }
+        await page.keyboard.press("ArrowRight");
+        await expect(unavailable).toHaveText("Ivory photo unavailable");
+        await expect(zoom.getByRole("img")).toHaveCount(0);
+        await zoom.getByRole("button", { name: "Retry Ivory photo" }).click();
+        await expect(zoom.getByRole("img")).toHaveAccessibleName(
+          "Ivory Column Maxi Dress",
+        );
+        await expect(zoom.getByRole("img")).toHaveAttribute(
+          "src",
+          /p1\.webp\?retry=/,
+        );
+        await expect(button(page, "Zoom in")).toBeEnabled();
+      } else {
+        await expect(zoom.getByRole("img")).toHaveAccessibleName(
+          "Espresso Column Maxi Dress",
+        );
+      }
       await zoom.getByRole("button", { name: "Close ×" }).click();
     }
 
-    await scope.getByRole("button", { name: "Retry Ivory photo" }).click();
+    if (surface !== "product page")
+      await scope.getByRole("button", { name: "Retry Ivory photo" }).click();
     await expect(photo).toHaveAccessibleName("Ivory Column Maxi Dress");
     await expect(photo).toHaveJSProperty("naturalWidth", 480);
     await expect(frame.getByRole("status")).toHaveCount(0);
@@ -638,6 +664,90 @@ for (const surface of ["Quick View", "product page", "card"] as const) {
     }
   });
 }
+
+test("gallery keeps keyboard navigation during loading, failure and retry", async ({
+  page,
+}) => {
+  let release!: () => void;
+  const pending = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.context().route("**/images/p0.webp", async (route) => {
+    await pending;
+    await route.abort();
+  });
+  await page.goto("/products/column-maxi-dress?color=Espresso", {
+    waitUntil: "domcontentloaded",
+  });
+  const opener = button(page, "Zoom On model");
+  const viewer = page.getByRole("dialog", { name: "Image viewer" });
+  const zoom = button(page, "Zoom in");
+  try {
+    await expect(opener).toBeEnabled();
+    await opener.press("Enter");
+    await expect(zoom).toBeEnabled();
+    await zoom.focus();
+    await page.keyboard.press("ArrowRight");
+    await expect(viewer.getByRole("status")).toHaveText(
+      "Loading Espresso photo…",
+    );
+    await expect(zoom).toBeDisabled();
+    await expect(button(page, "Next photo")).toBeFocused();
+    await page.keyboard.press("ArrowRight");
+    await expect(viewer.getByRole("img")).toHaveAccessibleName(/ · Back$/);
+  } finally {
+    release();
+  }
+  await button(page, "Enlarge photo").focus();
+  await page.keyboard.press("ArrowLeft");
+  await expect(viewer.getByRole("status")).toHaveText(
+    "Espresso photo unavailable",
+  );
+  await expect(button(page, "Previous photo")).toBeFocused();
+  await page.keyboard.press("ArrowLeft");
+  await expect(viewer.getByRole("img")).toHaveAccessibleName(/ · On model$/);
+  await zoom.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(button(page, "Next photo")).toBeFocused();
+  await viewer
+    .getByRole("button", { name: "Retry Espresso photo" })
+    .press("Enter");
+  await expect(viewer.getByRole("img")).toHaveAccessibleName(
+    "Espresso Column Maxi Dress",
+  );
+  await page.keyboard.press("ArrowRight");
+  await expect(viewer.getByRole("img")).toHaveAccessibleName(/ · Back$/);
+  await page.keyboard.press("Escape");
+  await expect(opener).toBeFocused();
+});
+
+test("gallery restores keyboard focus to the opener after Escape and the close button", async ({
+  page,
+}) => {
+  await page.goto("/products/column-maxi-dress");
+  const viewer = page.getByRole("dialog", { name: "Image viewer" });
+  const back = button(page, "Zoom Back");
+  const detail = button(page, "Zoom Fabric & stitching");
+  await expect(back).toBeEnabled();
+  await back.focus();
+  await page.keyboard.press("Enter");
+  await expect(viewer).toBeVisible();
+  await page.keyboard.press("ArrowRight");
+  await expect(viewer.getByRole("img")).toHaveAccessibleName(
+    /Fabric & stitching/,
+  );
+  await page.keyboard.press("Escape");
+  await expect(back).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(detail).toBeFocused();
+
+  await page.keyboard.press("Enter");
+  await expect(viewer).toBeVisible();
+  await button(page, "Close ×").click();
+  await expect(detail).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(back).toBeFocused();
+});
 
 test("a failed first gallery image shows a placeholder and disables zoom until retry succeeds", async ({
   page,

@@ -373,6 +373,24 @@
   width: min(100vw, 80dvh);
   cursor: zoom-in;
 }
+.viewer-canvas > button.viewer-placeholder {
+  cursor: default;
+  text-decoration: none;
+  opacity: 1;
+}
+.viewer-controls button:disabled {
+  cursor: default;
+}
+.viewer-placeholder .product-photo-status {
+  inset: 0;
+  margin: auto;
+  height: fit-content;
+  font-size: 14px;
+  background: transparent;
+}
+.viewer-placeholder .product-photo-layer {
+  transition: none;
+}
 .viewer-canvas[data-large="true"] {
   display: block;
 }
@@ -387,7 +405,7 @@
 }
 .viewer-canvas .photo-retry {
   position: fixed;
-  bottom: 25%;
+  top: calc(50% + 30px);
   left: 50%;
   transform: translateX(-50%);
   padding: 8px;
@@ -443,6 +461,41 @@
 }
 .review-section h2 {
   font-size: clamp(30px, 2.6vw, 48px);
+}
+.review-skeleton {
+  background: #eae5de;
+  border-radius: 3px;
+}
+.review-link-placeholder {
+  width: 128px;
+  height: 16px;
+  margin-block: 7px;
+}
+.review-summary-placeholder {
+  margin-top: 24px;
+  height: 228px;
+  background:
+    linear-gradient(#eae5de 0 0) left top / 45% 48px no-repeat,
+    repeating-linear-gradient(#eae5de 0 7px, transparent 7px 32px) left bottom /
+      100% 150px no-repeat;
+}
+.review-loading .review-skeleton {
+  margin: 24px 0;
+  height: 96px;
+  background:
+    linear-gradient(#eae5de 0 0) left top / 30% 16px no-repeat,
+    linear-gradient(#eae5de 0 0) left center / 95% 12px no-repeat,
+    linear-gradient(#eae5de 0 0) left 75% / 65% 12px no-repeat;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .review-skeleton {
+    animation: review-pulse 1.2s ease-in-out infinite alternate;
+  }
+}
+@keyframes review-pulse {
+  to {
+    opacity: 0.45;
+  }
 }
 .review-average {
   gap: 16px;
@@ -514,6 +567,23 @@
 }
 .review-row small {
   color: var(--muted);
+}
+.review-save-error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+  margin-top: 12px;
+  padding: 12px 16px;
+  background: #f8f1e9;
+  color: #694932;
+  font-size: 14px;
+}
+.review-save-error span {
+  flex: 1 1 240px;
+}
+.review-save-error button {
+  min-height: 44px;
 }
 .review-form fieldset button {
   width: 44px;

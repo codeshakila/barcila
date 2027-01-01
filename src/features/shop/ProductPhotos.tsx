@@ -16,12 +16,16 @@ export function ProductPhotos({
   photos,
   requested,
   lazy = false,
+  keepPrevious = true,
+  onRetry,
   children,
 }: {
   name: string;
   photos: Photo[];
   requested: Photo;
   lazy?: boolean;
+  keepPrevious?: boolean;
+  onRetry?: () => void;
   children: (
     frame: ReactNode,
     retry: ReactNode,
@@ -41,7 +45,8 @@ export function ProductPhotos({
     return local;
   }
   const status = attempt(requested.image).status;
-  const shown = status === "ready" ? requested.image : lastShown;
+  const shown =
+    status === "ready" ? requested.image : keepPrevious ? lastShown : undefined;
   if (shown !== lastShown) setLastShown(shown);
 
   function source(image: string) {
@@ -123,6 +128,7 @@ export function ProductPhotos({
       className="under photo-retry"
       type="button"
       onClick={() => {
+        onRetry?.();
         const version = Date.now();
         setAttempts((previous) => ({
           ...previous,

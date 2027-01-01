@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, Expand, Minus, Plus, X } from "lucide-react";
 import { ProductPhotos, ProductThumbnail } from "./ProductPhotos";
 import type { Product, Variant } from "./model";
@@ -18,12 +18,9 @@ export function DetailGallery({
   variant: Variant;
 }) {
   const track = useRef<HTMLDivElement>(null);
+  const opener = useRef<HTMLButtonElement>(null);
   const [current, setCurrent] = useState(0);
-  const [viewer, setViewer] = useState<{
-    index: number;
-    src: string;
-    alt: string;
-  }>();
+  const [viewer, setViewer] = useState<number>();
   const variants = [
     ...new Map(p.variants.map((item) => [item.image, item])).values(),
   ];
@@ -84,7 +81,10 @@ export function DetailGallery({
                     angle === "studio" ? "Zoom image" : "Zoom " + label
                   }
                   disabled={!shown}
-                  onClick={() => shown && setViewer({ index, ...shown })}
+                  onClick={(event) => {
+                    opener.current = event.currentTarget;
+                    setViewer(index);
+                  }}
                 >
                   {frame}
                   {shown && (
@@ -121,39 +121,62 @@ export function DetailGallery({
           </span>
         </div>
       )}
-      {viewer && (
+      {viewer !== undefined && (
         <ImageViewer
+          key={variant.color}
           initial={viewer}
-          slides={slides.map(({ requested, label }, index) =>
-            index === viewer.index
-              ? viewer
-              : {
-                  src: requested.image,
-                  alt: variant.color + " " + p.name + " · " + label,
-                },
-          )}
-          close={() => setViewer(undefined)}
+          name={p.name}
+          slides={slides}
+          onClose={() => {
+            setViewer(undefined);
+            const trigger = opener.current;
+            opener.current = null;
+            if (trigger?.isConnected && !trigger.disabled)
+              trigger.focus({ preventScroll: true });
+          }}
         />
       )}
     </section>
   );
 }
 
-type ImageInfo = { src: string; alt: string };
 function ImageViewer({
   initial,
+  name,
   slides,
-  close,
+  onClose,
 }: {
-  initial: ImageInfo & { index: number };
-  slides: ImageInfo[];
-  close: () => void;
+  initial: number;
+  name: string;
+  slides: {
+    angle: string;
+    label: string;
+    requested: { image: string; color: string };
+  }[];
+  onClose: () => void;
 }) {
-  const [index, show] = useState(initial.index);
+  const [index, show] = useState(initial);
   const [large, zoom] = useState(false);
+  const viewer = useRef<HTMLDialogElement>(null);
+  useLayoutEffect(() => {
+    const dialog = viewer.current!;
+    dialog.showModal();
+    return () => dialog.close();
+  }, []);
   const stage = useRef<HTMLDivElement>(null);
+  const zoomButton = useRef<HTMLButtonElement>(null);
+  const closeButton = useRef<HTMLButtonElement>(null);
+  const previousButton = useRef<HTMLButtonElement>(null);
+  const nextButton = useRef<HTMLButtonElement>(null);
   const start = useRef({ x: 0, y: 0 });
   function shift(delta: number) {
+    if (slides.length < 2) return;
+    // Zoom can become disabled and Retry can disappear on the next slide.
+    const active = document.activeElement;
+    if (active === zoomButton.current || stage.current?.contains(active)) {
+      const target = delta < 0 ? previousButton : nextButton;
+      target.current?.focus({ preventScroll: true });
+    }
     zoom(false);
     show((i) => (i + delta + slides.length) % slides.length);
   }
@@ -168,63 +191,76 @@ function ImageViewer({
         );
     });
   }
-  const image = slides[index];
+  // The grid may still be displaying a previous color while a photo loads.
+  // Only the selected variant's requested photos belong in the viewer.
+  const { angle, label, requested } = slides[index];
   return (
     <dialog
       aria-label="Image viewer"
       className="detail-viewer"
-      ref={(el) => {
-        if (el && !el.open) el.showModal();
+      ref={viewer}
+      onClose={(event) => {
+        // Strict Mode can reopen the dialog before a queued close event fires.
+        if (!event.currentTarget.open) onClose();
       }}
-      onCancel={close}
       onKeyDown={(e) => {
         if (e.key === "ArrowLeft") shift(-1);
         if (e.key === "ArrowRight") shift(1);
       }}
     >
-      <div className="viewer-controls">
-        <span aria-live="polite">
-          {index + 1} / {slides.length}
-        </span>
-        <button
-          aria-label={large ? "Zoom out" : "Zoom in"}
-          onClick={() => magnify()}
-        >
-          {large ? <Minus /> : <Plus />}
-        </button>
-        <button aria-label="Close ×" onClick={close}>
-          <X />
-        </button>
-      </div>
-      <div
-        className="viewer-canvas"
-        ref={stage}
-        data-large={large}
-        onTouchStart={(e) => {
-          start.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
-        }}
-        onTouchEnd={(e) => {
-          const dx = e.changedTouches[0].clientX - start.current.x;
-          if (
-            !large &&
-            Math.abs(dx) > 50 &&
-            Math.abs(dx) >
-              Math.abs(e.changedTouches[0].clientY - start.current.y)
-          )
-            shift(dx < 0 ? 1 : -1);
-        }}
+      <ProductPhotos
+        name={angle === "studio" ? name : name + " · " + label}
+        requested={requested}
+        photos={slides.map((slide) => slide.requested)}
+        keepPrevious={false}
+        onRetry={() => closeButton.current?.focus({ preventScroll: true })}
       >
-        <ProductPhotos
-          name=""
-          requested={{ image: image.src, color: image.alt }}
-          photos={slides.map((slide) => ({
-            image: slide.src,
-            color: slide.alt,
-          }))}
-        >
-          {(frame, retry) => (
-            <>
+        {(frame, retry, shown) => (
+          <>
+            <div className="viewer-controls">
+              <span aria-live="polite">
+                {index + 1} / {slides.length}
+              </span>
               <button
+                ref={zoomButton}
+                aria-label={large ? "Zoom out" : "Zoom in"}
+                disabled={!shown}
+                onClick={() => magnify()}
+              >
+                {large ? <Minus /> : <Plus />}
+              </button>
+              <button
+                ref={closeButton}
+                aria-label="Close ×"
+                onClick={() => viewer.current?.close()}
+              >
+                <X />
+              </button>
+            </div>
+            <div
+              className="viewer-canvas"
+              ref={stage}
+              data-large={large}
+              onTouchStart={(e) => {
+                start.current = {
+                  x: e.touches[0].clientX,
+                  y: e.touches[0].clientY,
+                };
+              }}
+              onTouchEnd={(e) => {
+                const dx = e.changedTouches[0].clientX - start.current.x;
+                if (
+                  !large &&
+                  Math.abs(dx) > 50 &&
+                  Math.abs(dx) >
+                    Math.abs(e.changedTouches[0].clientY - start.current.y)
+                )
+                  shift(dx < 0 ? 1 : -1);
+              }}
+            >
+              <button
+                disabled={!shown}
+                className={shown ? undefined : "viewer-placeholder"}
                 aria-label={large ? "Reduce photo" : "Enlarge photo"}
                 onClick={(e) => {
                   const rect = e.currentTarget.getBoundingClientRect();
@@ -239,13 +275,14 @@ function ImageViewer({
                 {frame}
               </button>
               {retry}
-            </>
-          )}
-        </ProductPhotos>
-      </div>
+            </div>
+          </>
+        )}
+      </ProductPhotos>
       {slides.length > 1 && (
         <>
           <button
+            ref={previousButton}
             className="viewer-prev"
             aria-label="Previous photo"
             onClick={() => shift(-1)}
@@ -253,6 +290,7 @@ function ImageViewer({
             <ArrowLeft />
           </button>
           <button
+            ref={nextButton}
             className="viewer-next"
             aria-label="Next photo"
             onClick={() => shift(1)}
