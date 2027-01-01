@@ -14,7 +14,7 @@ export function Bag({
   drawer?: boolean;
   review?: boolean;
 }) {
-  const { bag, saved, coupon: code } = useShop(),
+  const { bag, coupon: code } = useShop(),
     q = useCatalog();
   const submission = useOrderSubmission();
   const locked = orderLocked(submission);
@@ -24,12 +24,11 @@ export function Bag({
     mutationFn: (value: string) =>
       api("/coupons/validate", coupon, { code: value }),
     onSuccess: (r, value) => {
-      if (
-        r.percent &&
-        useShop.getState().bag === bag &&
-        !orderLocked(useOrderSubmission.getState())
-      )
-        update({ coupon: value });
+      if (r.percent)
+        return update((latest) => {
+          if (latest.bag === bag && !orderLocked(useOrderSubmission.getState()))
+            return { coupon: value };
+        });
     },
   });
   if (
@@ -101,17 +100,27 @@ export function Bag({
                   value={qty}
                   max={v?.stock || 0}
                   onChange={(n) =>
-                    update({
+                    update(({ bag }) => ({
                       bag: bag.map((l) =>
-                        l.sku === sku ? { sku, qty: n } : l,
+                        l.sku === sku
+                          ? {
+                              sku,
+                              qty: Math.max(
+                                1,
+                                Math.min(v?.stock || 1, l.qty + n - qty),
+                              ),
+                            }
+                          : l,
                       ),
-                    })
+                    }))
                   }
                 />
                 <button
                   className="under"
                   onClick={() =>
-                    update({ bag: bag.filter((l) => l.sku !== sku) })
+                    update(({ bag }) => ({
+                      bag: bag.filter((l) => l.sku !== sku),
+                    }))
                   }
                 >
                   Remove
@@ -120,10 +129,10 @@ export function Bag({
                   <button
                     className="under"
                     onClick={() =>
-                      update({
+                      update(({ bag, saved }) => ({
                         saved: uniqueIds([...saved, p.id]),
                         bag: bag.filter((l) => l.sku !== sku),
-                      })
+                      }))
                     }
                   >
                     Move to wishlist

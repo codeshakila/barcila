@@ -451,21 +451,19 @@ function Purchase({
           className="primary buy"
           aria-busy={locked}
           disabled={locked || remaining === 0}
-          onClick={() => {
+          onClick={async () => {
             if (
               !selected ||
               qty === 0 ||
               orderLocked(useOrderSubmission.getState())
             )
               return;
-            if (!add(selected, qty))
+            if (!(await add(selected, qty, moving ? p.id : undefined)))
               return setSelection({
                 ...selection,
                 error: "This quantity exceeds stock including your bag.",
               });
             setSelection({ ...selection, qty: 1, error: "" });
-            if (moving)
-              update((s) => ({ saved: s.saved.filter((x) => x !== p.id) }));
             done?.();
             window.dispatchEvent(new Event("open-bag"));
           }}

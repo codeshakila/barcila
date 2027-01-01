@@ -24,29 +24,30 @@ export const guestHandlers = [
     if (locked()) return busy();
     if (!item.success) return invalid();
     const v = variants.find((v) => v.sku === item.data.sku);
-    return v && add(v, item.data.qty) ? cart() : invalid();
+    return v && (await add(v, item.data.qty)) ? cart() : invalid();
   }),
   http.patch(apiBase + "/cart/items/:sku", async ({ request, params }) => {
     const result = line.pick({ qty: true }).safeParse(await request.json());
     if (locked()) return busy();
     const v = variants.find((v) => v.sku === params.sku);
-    if (
-      !result.success ||
-      !v ||
-      result.data.qty > v.stock ||
-      !state().bag.some((item) => item.sku === params.sku)
-    )
-      return invalid();
-    update({
-      bag: state().bag.map((item) =>
-        item.sku === params.sku ? { ...item, qty: result.data.qty } : item,
-      ),
+    if (!result.success || !v || result.data.qty > v.stock) return invalid();
+    let found = false;
+    await update(({ bag }) => {
+      found = bag.some((item) => item.sku === params.sku);
+      if (!found) return;
+      return {
+        bag: bag.map((item) =>
+          item.sku === params.sku ? { ...item, qty: result.data.qty } : item,
+        ),
+      };
     });
-    return cart();
+    return found ? cart() : invalid();
   }),
-  http.delete(apiBase + "/cart/items/:sku", ({ params }) => {
+  http.delete(apiBase + "/cart/items/:sku", async ({ params }) => {
     if (locked()) return busy();
-    update({ bag: state().bag.filter((item) => item.sku !== params.sku) });
+    await update(({ bag }) => ({
+      bag: bag.filter((item) => item.sku !== params.sku),
+    }));
     return cart();
   }),
   http.get(apiBase + "/wishlist", wishlist),
@@ -54,11 +55,15 @@ export const guestHandlers = [
     const item = z.object({ id: z.string() }).safeParse(await request.json());
     if (!item.success || !catalog.some((p) => p.id === item.data.id))
       return invalid();
-    update({ saved: [...new Set([item.data.id, ...state().saved])] });
+    await update(({ saved }) => ({
+      saved: [...new Set([item.data.id, ...saved])],
+    }));
     return wishlist();
   }),
-  http.delete(apiBase + "/wishlist/:id", ({ params }) => {
-    update({ saved: state().saved.filter((id) => id !== params.id) });
+  http.delete(apiBase + "/wishlist/:id", async ({ params }) => {
+    await update(({ saved }) => ({
+      saved: saved.filter((id) => id !== params.id),
+    }));
     return wishlist();
   }),
 ];
